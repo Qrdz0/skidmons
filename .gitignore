@@ -1,0 +1,7 @@
+node_modules/
+discord-sniper/
+public/
+clone.html
+roskid_scraper.py
+*.log
+.DS_Store
