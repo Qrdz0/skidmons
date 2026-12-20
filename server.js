@@ -80,7 +80,7 @@ app.use(['/apisite', '/v1'], express.raw({ type: '*/*', limit: '1mb' }), async (
   } catch (e) { res.status(502).json({ error: String(e.message || e) }); }
 });
 
-app.use(express.static(__dirname));
+app.use(express.static(__dirname, { extensions: ['html'] })); // /catalog -> catalog.html, like GitHub Pages
 
 // Catalog data: the deduped Roskid limited list (name + RAP), cached 10 min.
 app.get('/api/items', async (_req, res) => {
