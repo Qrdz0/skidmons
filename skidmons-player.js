@@ -43,6 +43,7 @@
       '.skid-stats span{color:#9aa0a6;font-size:12px}' +
       '.skid-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}' +
       '.skid-item{background:#1e2024;border:1px solid #34383d;border-radius:8px;padding:10px}' +
+      '.skid-item .t{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;margin-bottom:6px}' +
       '.skid-item .n{font-weight:600;font-size:13px;color:#e8eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.skid-item .r{color:#e05658;font-weight:700;margin-top:4px}' +
       '.skid-muted{color:#9aa0a6;font-size:13px;line-height:1.5}';
@@ -85,8 +86,10 @@
           '</div></div></div></div>' +
           (coll.length
             ? '<div class="skid-grid">' + coll.map(function (i) {
-                return '<div class="skid-item"><div class="n" title="' + (i.name || '') + '">' +
-                  (i.name || i.assetId) + '</div><div class="r">' + fmt(i.recentAveragePrice) + '</div></div>';
+                return '<div class="skid-item">' +
+                  '<img class="t" loading="lazy" alt="" src="' + API + '/asset-thumbnail/image?assetId=' + i.assetId + '&width=150&height=150&format=png" onerror="this.style.visibility=\'hidden\'">' +
+                  '<div class="n" title="' + (i.name || '') + '">' + (i.name || i.assetId) + '</div>' +
+                  '<div class="r">' + fmt(i.recentAveragePrice) + '</div></div>';
               }).join('') + '</div>'
             : '<div class="skid-card skid-muted">No collectibles.</div>');
       }).catch(function (e) {

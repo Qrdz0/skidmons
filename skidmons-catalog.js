@@ -32,7 +32,7 @@
       '#skid_cat .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}' +
       '.skid-c{background:#1e2024;border:1px solid #34383d;border-radius:8px;overflow:hidden;cursor:pointer;transition:border-color .12s}' +
       '.skid-c:hover{border-color:#d9383a}' +
-      '.skid-c .thumb{aspect-ratio:1/1;background:#2b2f34;display:flex;align-items:center;justify-content:center;color:#5a5f66;font-size:11px}' +
+      '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
       '.skid-c .b{padding:9px 10px}' +
       '.skid-c .n{font-weight:600;font-size:13px;color:#e8eaed;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}' +
@@ -70,7 +70,9 @@
         return;
       }
       res.innerHTML = '<div class="g">' + items.map(function (d) {
-        return '<div class="skid-c" data-id="' + d.id + '"><div class="thumb">no image</div><div class="b">' +
+        return '<div class="skid-c" data-id="' + d.id + '">' +
+          '<img class="thumb" loading="lazy" alt="" src="' + API + '/asset-thumbnail/image?assetId=' + d.id + '&width=150&height=150&format=png" onerror="this.style.visibility=\'hidden\'">' +
+          '<div class="b">' +
           '<div class="n" title="' + (d.name || '') + '">' + (d.name || d.id) + '</div>' +
           '<div class="p">' + fmt(d.rap) + '</div>' +
           '<div class="rap" id="rap-' + d.id + '">tap for stock</div></div></div>';
