@@ -116,6 +116,9 @@
       '.id-wrap img{width:180px;height:180px;object-fit:contain;background:#2b2f34;border-radius:8px}' +
       '.id-stats{display:flex;gap:28px;flex-wrap:wrap;margin-top:10px}' +
       '.id-stats b{color:#d9383a;font-size:20px;display:block;line-height:1.1}.id-stats span{color:#9aa0a6;font-size:12px}' +
+      '#skid-main h1.id-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}' +
+      '#skid-main a.roskid-link{font-size:13px;font-weight:600;background:#d9383a;color:#fff;padding:5px 12px;border-radius:6px;text-decoration:none;white-space:nowrap}' +
+      '#skid-main a.roskid-link:hover{background:#c22e30}' +
       '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
       '.skid-c .b{padding:9px 10px}.skid-c .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}' +
@@ -285,7 +288,10 @@
         var item = r[0].status === 'fulfilled' ? (r[0].value || []).filter(function (x) { return String(x.id) === String(id); })[0] : null;
         var rd = r[1].status === 'fulfilled' ? (r[1].value || {}) : {};
         var name = (item && item.name) || 'Item ' + id;
-        main.innerHTML = header(name, 'Roskid limited \u00b7 ID ' + id) +
+        main.innerHTML =
+          '<h1 class="id-title">' + esc(name) +
+          '<a class="roskid-link" href="' + API + '/catalog/' + id + '" target="_blank" rel="noopener">View on Roskid \u2197</a></h1>' +
+          '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
           '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
           '<div><b>' + fmt(item ? item.rap : rd.recentAveragePrice) + '</b><span>RAP</span></div>' +
           '<div><b>' + fmt(rd.assetStock) + '</b><span>Stock</span></div>' +

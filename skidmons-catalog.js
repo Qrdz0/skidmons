@@ -119,15 +119,10 @@
         .then(function () { refresh(); setInterval(refresh, REFRESH_MS); }); // live data + keep refreshing
     }
 
-    // Live stock/sales for one item when its card is clicked (resale-data is public).
+    // Clicking a card opens its item page (stock/sales/View-on-Roskid live there).
     res.addEventListener('click', function (e) {
-      var c = e.target.closest('.skid-c'); if (!c) return;
-      var id = c.dataset.id, el = document.getElementById('rap-' + id);
-      if (!el || el.dataset.done) return;
-      el.textContent = '\u2026';
-      get(API + '/apisite/economy/v1/assets/' + id + '/resale-data')
-        .then(function (d) { el.textContent = 'Stock ' + fmt(d.assetStock) + ' \u00b7 Sales ' + fmt(d.sales); el.dataset.done = '1'; })
-        .catch(function () { el.textContent = 'stock n/a'; });
+      var c = e.target.closest('.skid-c'); if (!c || !c.dataset.id) return;
+      location.href = '/item?id=' + c.dataset.id;
     });
 
     // Capture phase so we beat the page's own filter handler.
