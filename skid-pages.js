@@ -41,6 +41,15 @@
     var price = Math.min.apply(null, valid);
     return { price: price, deal: Math.round((rap - price) / rap * 100) };
   }
+  // SVG path "M.. L.." for a sparkline of vals across w x h (y inverted; min at bottom). Pure.
+  function linePath(vals, w, h) {
+    var n = (vals || []).length; if (!n) return '';
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals), span = (max - min) || 1;
+    return vals.map(function (v, i) {
+      var x = n === 1 ? w / 2 : i * w / (n - 1);
+      return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (h - (v - min) / span * h).toFixed(1);
+    }).join(' ');
+  }
 
   if (location.search.indexOf('selftest') >= 0) {
     console.assert(pathKey('/itemtable') === 'itemtable', 'pathKey plain');
@@ -54,6 +63,8 @@
     console.assert(pageList(200, 200).join() === '1,...,196,197,198,199,200', 'pageList end');
     console.assert(JSON.stringify(dealPct(1000, [600, 576])) === '{"price":576,"deal":42}', 'dealPct min+round');
     console.assert(dealPct(1000, []) === null && dealPct(0, [5]) === null, 'dealPct guards');
+    console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
+    console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
     console.log('[skidmons] pages selftest ok');
     return;
   }
@@ -119,6 +130,10 @@
       '#skid-main h1.id-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}' +
       '#skid-main a.roskid-link{font-size:13px;font-weight:600;background:#d9383a;color:#fff;padding:5px 12px;border-radius:6px;text-decoration:none;white-space:nowrap}' +
       '#skid-main a.roskid-link:hover{background:#c22e30}' +
+      '.id-chart-wrap{margin-top:16px;background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:16px}' +
+      '.id-chart-wrap h3{margin:0 0 12px;font-size:13px;color:#9aa0a6;font-weight:600;text-transform:uppercase;letter-spacing:.04em}' +
+      '.id-chart{width:100%;height:120px;display:block}' +
+      '.id-chart-note{color:#9aa0a6;font-size:13px;margin:0}' +
       '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
       '.skid-c .b{padding:9px 10px}.skid-c .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}' +
@@ -284,20 +299,47 @@
     function renderItemDetail(id) {
       if (!/^\d+$/.test(String(id || ''))) { notFound(); return; }
       loading('Item ' + id);
-      Promise.allSettled([get('/items.json'), get(API + '/apisite/economy/v1/assets/' + id + '/resale-data')]).then(function (r) {
+      Promise.allSettled([
+        get('/items.json'),
+        get(API + '/apisite/economy/v1/assets/' + id + '/resale-data'),
+        get(API + '/apisite/economy/v1/assets/' + id + '/resellers?limit=10')
+      ]).then(function (r) {
         var item = r[0].status === 'fulfilled' ? (r[0].value || []).filter(function (x) { return String(x.id) === String(id); })[0] : null;
         var rd = r[1].status === 'fulfilled' ? (r[1].value || {}) : {};
+        var resellers = r[2].status === 'fulfilled' ? ((r[2].value || {}).data || []) : [];
         var name = (item && item.name) || 'Item ' + id;
+        var prices = resellers.map(function (x) { return x.price; }).filter(function (p) { return p > 0; });
+        var best = prices.length ? Math.min.apply(null, prices) : null;
+        var vol = (rd.volumeDataPoints || []).map(function (p) { return Number(p.value) || 0; });
+        var avgDaily = vol.length ? Math.round(vol.reduce(function (a, b) { return a + b; }, 0) / vol.length) : null;
+        // RAP history: daily priceDataPoints, oldest first. One point can't draw a line.
+        var hist = (rd.priceDataPoints || []).slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); }).map(function (p) { return Number(p.value) || 0; });
+
+        function tile(v, label) { return '<div><b>' + fmt(v) + '</b><span>' + label + '</span></div>'; }
+        var chart;
+        if (hist.length >= 2) {
+          var line = linePath(hist, 300, 120);
+          chart = '<svg class="id-chart" viewBox="0 0 300 120" preserveAspectRatio="none">' +
+            '<path d="' + line + ' L300.0 120 L0.0 120 Z" fill="rgba(217,56,58,.14)" stroke="none"/>' +
+            '<path d="' + line + '" fill="none" stroke="#d9383a" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
+        } else {
+          chart = '<p class="id-chart-note">Not enough history yet \u2014 the RAP chart fills in as daily snapshots accumulate.</p>';
+        }
+
         main.innerHTML =
           '<h1 class="id-title">' + esc(name) +
           '<a class="roskid-link" href="' + API + '/catalog/' + id + '" target="_blank" rel="noopener">View on Roskid \u2197</a></h1>' +
           '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
           '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
-          '<div><b>' + fmt(item ? item.rap : rd.recentAveragePrice) + '</b><span>RAP</span></div>' +
-          '<div><b>' + fmt(rd.assetStock) + '</b><span>Stock</span></div>' +
-          '<div><b>' + fmt(rd.sales) + '</b><span>Sales</span></div>' +
-          (rd.originalPrice != null ? '<div><b>' + fmt(rd.originalPrice) + '</b><span>Original price</span></div>' : '') +
-          '</div><p class="sub" style="margin-top:18px"><a href="/catalog">\u2190 Back to catalog</a></p></div></div>';
+          tile(item ? item.rap : rd.recentAveragePrice, 'RAP') +
+          tile(best, 'Best Price') +
+          tile(rd.numberRemaining, 'Remaining') +
+          tile(rd.assetStock, 'Stock') +
+          tile(rd.sales, 'Sales') +
+          tile(avgDaily, 'Avg Daily Sales') +
+          '</div></div></div>' +
+          '<div class="id-chart-wrap"><h3>RAP history</h3>' + chart + '</div>' +
+          '<p class="sub" style="margin-top:18px"><a href="/catalog">\u2190 Back to catalog</a></p>';
       });
     }
 
