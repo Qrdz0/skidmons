@@ -53,6 +53,14 @@
       return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (h - (v - min) / span * h).toFixed(1);
     }).join(' ');
   }
+  // Ownership-proof phrase, deterministic from the user id. MUST stay byte-identical to phraseFor in
+  // build-players.mjs (same WORDS + xorshift32) so the daily build confirms what this page shows.
+  var WORDS = 'light day night google skidmons red blue green gold star moon sun fire ice wind wave rock tree cloud rain snow storm river ocean tiger eagle wolf bear lion shark robot ghost'.split(' ');
+  function phraseFor(id) {
+    var s = (Number(id) >>> 0) || 1, out = [], i;
+    for (i = 0; i < 5; i++) { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; out.push(WORDS[(s >>> 0) % WORDS.length]); }
+    return out.join(' ');
+  }
 
   if (location.search.indexOf('selftest') >= 0) {
     console.assert(pathKey('/itemtable') === 'itemtable', 'pathKey plain');
@@ -69,6 +77,7 @@
     console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
     console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
     console.assert(slug('Epic Egg') === 'Epic-Egg' && slug("Red Valk's  Hood") === 'Red-Valks-Hood', 'slug');
+    console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
     return;
   }
@@ -193,7 +202,13 @@
       '.dl-ctrls{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 18px}' +
       '.dl-ctrls label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9aa0a6}' +
       '.dl-ctrls select{background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:6px;padding:9px 12px;font-size:14px;min-width:160px;cursor:pointer}' +
-      '.dl-ctrls select:hover{border-color:#d9383a}';
+      '.dl-ctrls select:hover{border-color:#d9383a}' +
+      // verify page
+      '.vf-card{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:20px;margin-top:4px;max-width:620px}' +
+      '.vf-card h2{margin:0 0 12px;color:#fff;font-size:19px}' +
+      '.vf-card.vf-ok{border-color:#2f8f4e}.vf-card.vf-ok h2{color:#62c462}' +
+      '.vf-steps{margin:0 0 16px;padding-left:20px;color:#c7ccd1;font-size:14px;line-height:1.8}' +
+      '.vf-phrase{background:#0f1113;border:1px dashed #4b5056;border-radius:8px;padding:14px 16px;font-size:18px;font-weight:700;color:#e8eaed;margin-bottom:12px;user-select:all;word-spacing:3px}';
     document.head.appendChild(style);
 
     var main = document.createElement('div');
@@ -347,6 +362,43 @@
       });
     }
 
+    // Verify: prove you own a Roskid account by putting its id's phrase in your profile bio.
+    // No password, no proxy: the daily build reads the (CORS-blocked) description server-side and
+    // writes verified.json; this page shows the phrase and the current verified status.
+    function renderVerify() {
+      main.innerHTML = header('Verify', 'Prove you own a Roskid account \u2014 no password, no login.') +
+        '<div class="skid-bar"><input class="skid-in" id="vf-q" placeholder="Your Roskid username or user ID\u2026"><button class="skid-btn" id="vf-go">Get my phrase</button></div>' +
+        '<div id="vf-out"></div>';
+      var out = document.getElementById('vf-out'), byName = {}, vset = {};
+      Promise.all([
+        fetch('/names.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+        fetch('/verified.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
+      ]).then(function (r) { byName = r[0] || {}; (r[1] || []).forEach(function (id) { vset[id] = 1; }); });
+
+      function run() {
+        var v = (document.getElementById('vf-q').value || '').trim(), who = null;
+        if (/^\d+$/.test(v)) who = { id: +v, name: v };
+        else { var e = byName[v.toLowerCase()]; if (e) who = { id: e.id, name: e.n }; }
+        if (!who) { out.innerHTML = '<div class="skid-box"><h2>User not found</h2><div class="skid-muted">Enter your exact Roskid username, or your numeric user ID.</div></div>'; return; }
+        if (vset[who.id]) {
+          out.innerHTML = '<div class="vf-card vf-ok"><h2>\u2713 Verified</h2><div class="skid-muted"><b>' + esc(who.name) + '</b> (ID ' + who.id + ') is a verified Roskid account on Skidmons.</div></div>';
+          return;
+        }
+        var phrase = phraseFor(who.id);
+        out.innerHTML =
+          '<div class="vf-card"><h2>Verify ' + esc(who.name) + '</h2>' +
+          '<ol class="vf-steps"><li>Copy your phrase below.</li>' +
+          '<li>Paste it anywhere in your <b>Roskid profile description</b> (your bio) and save.</li>' +
+          '<li>You\u2019ll be marked verified within 24 hours, at the next site update \u2014 keep the phrase in your bio until then.</li></ol>' +
+          '<div class="vf-phrase">' + esc(phrase) + '</div>' +
+          '<button class="skid-btn" id="vf-copy">Copy phrase</button>' +
+          '<p class="skid-muted" style="margin-top:12px">Anyone can see this phrase, but only you can edit your Roskid bio \u2014 that\u2019s the proof. No password is ever asked for.</p></div>';
+        document.getElementById('vf-copy').onclick = function () { try { navigator.clipboard.writeText(phrase); this.textContent = 'Copied'; } catch (e) {} };
+      }
+      document.getElementById('vf-go').onclick = run;
+      document.getElementById('vf-q').addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+    }
+
     // Deals: items whose lowest live listing is 10-90% below RAP. Lowest price comes from the
     // (CORS-open) resellers endpoint, one call per tracked item, run in small batches.
     function renderDeals() {
@@ -410,6 +462,7 @@
       'halloffame': function () { renderLeaderboard('Hall of Fame', 'The highest-value Roskid players.', 10); },
       'tradecalculator': renderTradeCalc,
       'deals': renderDeals,
+      'verify': renderVerify,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
       'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site stores no accounts and no personal data, and sets no tracking cookies. Use it at your own risk.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
@@ -421,7 +474,7 @@
       trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
       marketactivity: 'Market Activity', leaks: 'Leaks', rolibadges: 'Skidbadges', staff: 'Staff', games: 'Games',
       gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
-      groups: 'Groups', verify: 'Verify', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
+      groups: 'Groups', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
       // catalog/marketplace subcategories with no public Roskid data
       accessories: 'Accessories', faces: 'Faces', 'hair-accessories': 'Hair Accessories', clothing: 'Clothing',
       'avatar-body-parts': 'Avatar Body Parts', 'avatar-animations': 'Avatar Animations', 'new': 'New Items', 'new-ugc': 'New UGC',
