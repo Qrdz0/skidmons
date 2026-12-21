@@ -63,6 +63,24 @@
     }
 
     var ALL = [];
+    var SCAN = 60;                  // shortcut: scans users 1..SCAN; misses items held only by higher ids
+    var REFRESH_MS = 3 * 60 * 1000; // live re-scan interval (within the 1–5 min target)
+
+    // Live-build the limited list from public inventories in the browser (same logic as build-items.mjs).
+    function mergeItems(lists) {
+      var seen = {}, out = [];
+      lists.forEach(function (d) { (d || []).forEach(function (x) {
+        if (x && x.assetId != null && !(x.assetId in seen)) { seen[x.assetId] = 1; out.push({ id: x.assetId, name: x.name, rap: x.recentAveragePrice }); }
+      }); });
+      return out.sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); });
+    }
+    function scanItems() {
+      var ids = []; for (var i = 1; i <= SCAN; i++) ids.push(i);
+      return Promise.all(ids.map(function (id) {
+        return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100')
+          .then(function (j) { return j.data || []; }).catch(function () { return []; });
+      })).then(mergeItems);
+    }
 
     function render(items, kw) {
       if (!items.length) {
@@ -79,16 +97,26 @@
       }).join('') + '</div>';
     }
 
+    // Render ALL, honouring whatever is in the search box.
+    function apply() {
+      var kw = box.value.trim();
+      render(kw ? ALL.filter(function (d) { return matches(d.name, kw); }) : ALL, kw);
+    }
+
+    var scanning = false;
+    function refresh() {
+      if (scanning) return; scanning = true;
+      scanItems().then(function (items) { if (items.length) { ALL = items; apply(); } })
+        .catch(function () {}).then(function () { scanning = false; });
+    }
+
     function load() {
+      box.value = new URLSearchParams(location.search).get('q') || '';
       res.innerHTML = '<div class="skid-muted">Loading Roskid limiteds\u2026</div>';
-      get('items.json')
-        .then(function (items) { ALL = items || [];
-          var q = new URLSearchParams(location.search).get('q') || '';
-          if (q) { box.value = q; render(ALL.filter(function (d) { return matches(d.name, q); }), q); }
-          else render(ALL, ''); })
-        .catch(function (e) {
-          res.innerHTML = '<div class="skid-muted">Couldn\u2019t load items: ' + e.message + '.</div>';
-        });
+      get('items.json')                                      // instant first paint from the snapshot
+        .then(function (items) { ALL = items || []; apply(); })
+        .catch(function () {})
+        .then(function () { refresh(); setInterval(refresh, REFRESH_MS); }); // live data + keep refreshing
     }
 
     // Live stock/sales for one item when its card is clicked (resale-data is public).
