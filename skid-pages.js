@@ -20,6 +20,20 @@
     }); });
     return out.sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); });
   }
+  // windowed page numbers with ellipsis: 1-based cur in 1..total -> e.g. [1,2,3,4,5,'...',200]
+  function pageList(cur, total) {
+    var out = [], i;
+    if (total <= 7) { for (i = 1; i <= total; i++) out.push(i); return out; }
+    var lo = Math.max(2, cur - 1), hi = Math.min(total - 1, cur + 1);
+    if (cur <= 4) { lo = 2; hi = 5; }
+    if (cur >= total - 3) { lo = total - 4; hi = total - 1; }
+    out.push(1);
+    if (lo > 2) out.push('...');
+    for (i = lo; i <= hi; i++) out.push(i);
+    if (hi < total - 1) out.push('...');
+    out.push(total);
+    return out;
+  }
 
   if (location.search.indexOf('selftest') >= 0) {
     console.assert(pathKey('/itemtable') === 'itemtable', 'pathKey plain');
@@ -27,6 +41,10 @@
     console.assert(pathKey('/') === '', 'pathKey root');
     console.assert(totalRap([{ recentAveragePrice: 10 }, { recentAveragePrice: 5 }, { x: 1 }]) === 15, 'totalRap');
     console.assert(mergeItems([[{ assetId: 1, name: 'a', recentAveragePrice: 5 }], [{ assetId: 1 }, { assetId: 2, recentAveragePrice: 9 }]]).map(function (i) { return i.id; }).join() === '2,1', 'mergeItems dedupe+sort');
+    console.assert(pageList(1, 5).join() === '1,2,3,4,5', 'pageList small');
+    console.assert(pageList(1, 200).join() === '1,2,3,4,5,...,200', 'pageList start');
+    console.assert(pageList(100, 200).join() === '1,...,99,100,101,...,200', 'pageList middle');
+    console.assert(pageList(200, 200).join() === '1,...,196,197,198,199,200', 'pageList end');
     console.log('[skidmons] pages selftest ok');
     return;
   }
@@ -111,7 +129,25 @@
       '.tc-list li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #2b2f34;font-size:13px}' +
       '.tc-list li img{width:30px;height:30px;object-fit:contain;background:#2b2f34;border-radius:4px}' +
       '.tc-list li .rm{margin-left:auto;color:#9aa0a6;cursor:pointer;font-weight:700}' +
-      '.tc-tot{font-weight:700;color:#e05658}.tc-diff{margin-top:16px;font-size:16px;font-weight:700;text-align:center}';
+      '.tc-tot{font-weight:700;color:#e05658}.tc-diff{margin-top:16px;font-size:16px;font-weight:700;text-align:center}' +
+      // player leaderboard cards (Rolimons-style grid)
+      '.lb-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}' +
+      '.lb-c{background:#1e2024;border:1px solid #34383d;border-radius:6px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
+      '.lb-c:hover{border-color:#d9383a}' +
+      '.lb-h{padding:8px 11px;font-weight:700;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}' +
+      '.lb-h .vb{flex:none;width:15px;height:15px;border-radius:50%;background:#3ba3ff;color:#fff;font-size:10px;line-height:15px;text-align:center}' +
+      '.lb-av{background:#26292e;height:168px;display:flex;align-items:center;justify-content:center}' +
+      '.lb-av img{width:150px;height:150px;object-fit:contain}' +
+      '.lb-s{padding:4px 11px 9px}' +
+      '.lb-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:13px}' +
+      '.lb-row span{color:#9aa0a6}.lb-row b{font-weight:700}' +
+      '.lb-row b.v{color:#4bb3d6}.lb-row b.r{color:#62c462}' +
+      '.lb-pg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 18px}' +
+      '.lb-pg button{min-width:30px;height:30px;padding:0 7px;background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:4px;font-size:13px;cursor:pointer}' +
+      '.lb-pg button:hover:not(:disabled){border-color:#d9383a}' +
+      '.lb-pg button.active{background:#d9383a;border-color:#d9383a;color:#fff;font-weight:700}' +
+      '.lb-pg button:disabled{opacity:.4;cursor:default}' +
+      '.lb-pg .dots{color:#9aa0a6;padding:0 2px}';
     document.head.appendChild(style);
 
     var main = document.createElement('div');
@@ -155,18 +191,42 @@
       });
     }
 
-    function renderPlayers(title, sub, limit) {
+    // Rolimons-style player card grid: name + avatar + Rank/Value/RAP, paged 10/card.
+    // Real names + RAP come from the baked /players.json (the source endpoint is CORS-blocked);
+    // avatars are fetched live (that endpoint is CORS-open). Falls back to an anonymous live scan.
+    function renderLeaderboard(title, sub, limit) {
       loading(title);
-      scanPlayers().then(function (players) {
-        var list = limit ? players.slice(0, limit) : players;
-        main.innerHTML = header(title, sub) + (list.length
-          ? '<table class="skid-t"><thead><tr><th>#</th><th>Player</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' +
-            list.map(function (p, i) {
-              return '<tr class="lnk" onclick="location.href=\'/player?id=' + p.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" alt="" src="' + esc(p.avatar) + '"' + IMG + '>User ' + p.id + '</td><td class="num">' + fmt(p.rap) + '</td><td class="num">' + fmt(p.count) + '</td></tr>';
-            }).join('') + '</tbody></table>' +
-            '<p class="sub" style="margin-top:14px">Ranked from public Roskid inventories (users 1\u2013' + SCAN + '). Look up any user on the <a href="/player">Player Lookup</a>.</p>'
-          : '<div class="skid-box"><div class="ic">\uD83D\uDC65</div><h2>No players found</h2><div class="skid-muted">Couldn\u2019t reach Roskid inventories right now.</div></div>');
-      }).catch(function () { main.innerHTML = header(title, sub) + '<div class="skid-box"><div class="ic">\u26A0\uFE0F</div><h2>Couldn\u2019t load</h2><div class="skid-muted">The Roskid API may be down.</div></div>'; });
+      function show(players) {
+        if (!players || !players.length) { main.innerHTML = header(title, sub) + '<div class="skid-box"><div class="ic">\uD83D\uDC65</div><h2>No players found</h2><div class="skid-muted">Couldn\u2019t load the Roskid leaderboard right now.</div></div>'; return; }
+        if (limit) players = players.slice(0, limit);
+        var ids = players.map(function (p) { return p.id; }), avatars = {};
+        var per = 10, page = 1, pages = limit ? 1 : Math.max(1, Math.ceil(players.length / per));
+
+        function card(p, rank) {
+          return '<a class="lb-c" href="/player?id=' + p.id + '">' +
+            '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<span class="vb">\u2713</span>' : '') + '</div>' +
+            '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(avatars[p.id] || '') + '"' + IMG + '></div>' +
+            '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + rank + '</b></div>' +
+            '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.rap) + '</b></div>' +
+            '<div class="lb-row"><span>RAP</span><b class="r">R$ ' + fmt(p.rap) + '</b></div></div></a>';
+        }
+        function draw() {
+          var start = (page - 1) * per, slice = limit ? players : players.slice(start, start + per);
+          var pager = (limit || pages <= 1) ? '' : '<div class="lb-pg"><button data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>\u25C0</button>' +
+            pageList(page, pages).map(function (n) { return n === '...' ? '<span class="dots">\u2026</span>' : '<button data-p="' + n + '" class="' + (n === page ? 'active' : '') + '">' + n + '</button>'; }).join('') +
+            '<button data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>\u25B6</button></div>';
+          main.innerHTML = header(title, sub) + pager +
+            '<div class="lb-g">' + slice.map(function (p, i) { return card(p, limit ? i + 1 : start + i + 1); }).join('') + '</div>' +
+            '<p class="sub" style="margin-top:16px">Value mirrors RAP \u2014 Roskid has no separate value metric. Ranked from public Roskid inventories.</p>';
+          main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); window.scrollTo(0, 0); } }; });
+        }
+        draw(); // instant paint from players.json
+        get(API + '/v1/users/avatar-headshot?userIds=' + ids.join(',') + '&size=150x150&format=Png&isCircular=false')
+          .then(function (j) { (j.data || []).forEach(function (a) { avatars[a.targetId] = a.imageUrl; }); }).catch(function () {})
+          .then(function () { draw(); }); // repaint once avatars arrive
+      }
+      get('/players.json').then(function (p) { show(p || []); })
+        .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, verified: false }; })); }).catch(function () { show([]); }); });
     }
 
     function renderTradeCalc() {
@@ -228,9 +288,9 @@
       'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by RAP.'); },
       'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.', false); },
       'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds currently showing no RAP.', true); },
-      'players': function () { renderPlayers('Players', 'Roskid players ranked by inventory value.', 0); },
-      'leaderboard': function () { renderPlayers('Leaderboard', 'Top Roskid players by total RAP.', 0); },
-      'halloffame': function () { renderPlayers('Hall of Fame', 'The highest-value Roskid players.', 10); },
+      'players': function () { renderLeaderboard('Players', 'Roskid players ranked by inventory value.', 0); },
+      'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.', 0); },
+      'halloffame': function () { renderLeaderboard('Hall of Fame', 'The highest-value Roskid players.', 10); },
       'tradecalculator': renderTradeCalc,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
       'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site stores no accounts and no personal data, and sets no tracking cookies. Use it at your own risk.' + DISCLAIM); },
