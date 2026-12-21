@@ -167,7 +167,11 @@
       '.dl-b img{width:96px;height:96px;object-fit:contain;background:#26292e;border-radius:4px;flex:none}' +
       '.dl-s{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px}' +
       '.dl-row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}' +
-      '.dl-row span{color:#9aa0a6}.dl-row b{font-weight:700;color:#e8eaed}.dl-row b.pct{color:#62c462}';
+      '.dl-row span{color:#9aa0a6}.dl-row b{font-weight:700;color:#e8eaed}.dl-row b.pct{color:#62c462}' +
+      '.dl-ctrls{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 18px}' +
+      '.dl-ctrls label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9aa0a6}' +
+      '.dl-ctrls select{background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:6px;padding:9px 12px;font-size:14px;min-width:160px;cursor:pointer}' +
+      '.dl-ctrls select:hover{border-color:#d9383a}';
     document.head.appendChild(style);
 
     var main = document.createElement('div');
@@ -316,11 +320,22 @@
             '<div class="dl-row"><span>RAP</span><b>' + fmt(d.rap) + '</b></div>' +
             '<div class="dl-row"><span>Deal</span><b class="pct">' + d.deal + '%</b></div></div></div></a>';
         }
+        var SUB = 'Roskid limiteds listed below their RAP \u2014 10% to 90% off.';
         function finish() {
-          deals.sort(function (a, b) { return b.deal - a.deal; });
-          main.innerHTML = header('Deals', 'Roskid limiteds listed below their RAP \u2014 10% to 90% off, biggest first.') + (deals.length
-            ? '<div class="dl-g">' + deals.map(card).join('') + '</div>'
-            : '<div class="skid-box"><div class="ic">\uD83C\uDF7E</div><h2>No deals right now</h2><div class="skid-muted">No tracked Roskid limited is currently listed 10\u201390% below its RAP. Check back later.</div></div>');
+          if (!deals.length) { main.innerHTML = header('Deals', SUB) + '<div class="skid-box"><div class="ic">\uD83C\uDF7E</div><h2>No deals right now</h2><div class="skid-muted">No tracked Roskid limited is currently listed 10\u201390% below its RAP. Check back later.</div></div>'; return; }
+          var sortKey = 'deal', minDeal = 10;
+          var cmp = { deal: function (a, b) { return b.deal - a.deal; }, rap: function (a, b) { return b.rap - a.rap; }, price: function (a, b) { return a.price - b.price; }, name: function (a, b) { return (a.name || '').localeCompare(b.name || ''); } };
+          main.innerHTML = header('Deals', SUB) +
+            '<div class="dl-ctrls"><label>Sort By<select id="dl-sort"><option value="deal">Biggest Deal</option><option value="rap">Highest RAP</option><option value="price">Lowest Price</option><option value="name">Name (A\u2013Z)</option></select></label>' +
+            '<label>Hide Deals Below<select id="dl-min"><option value="10">10%</option><option value="20">20%</option><option value="30">30%</option><option value="50">50%</option></select></label></div><div id="dl-grid"></div>';
+          var grid = document.getElementById('dl-grid');
+          function draw() {
+            var list = deals.filter(function (d) { return d.deal >= minDeal; }).sort(cmp[sortKey]);
+            grid.innerHTML = list.length ? '<div class="dl-g">' + list.map(card).join('') + '</div>' : '<p class="skid-muted">No deals match these filters.</p>';
+          }
+          document.getElementById('dl-sort').onchange = function () { sortKey = this.value; draw(); };
+          document.getElementById('dl-min').onchange = function () { minDeal = +this.value; draw(); };
+          draw();
         }
       }
     }
