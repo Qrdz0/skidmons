@@ -41,6 +41,9 @@
     var price = Math.min.apply(null, valid);
     return { price: price, deal: Math.round((rap - price) / rap * 100) };
   }
+  // Roblox/Roskid catalog name slug: spaces -> hyphens, drop other punctuation. Routing is by id,
+  // so the slug is cosmetic; an empty/off slug still resolves. Pure.
+  function slug(s) { return String(s == null ? '' : s).trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-'); }
   // SVG path "M.. L.." for a sparkline of vals across w x h (y inverted; min at bottom). Pure.
   function linePath(vals, w, h) {
     var n = (vals || []).length; if (!n) return '';
@@ -65,6 +68,7 @@
     console.assert(dealPct(1000, []) === null && dealPct(0, [5]) === null, 'dealPct guards');
     console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
     console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
+    console.assert(slug('Epic Egg') === 'Epic-Egg' && slug("Red Valk's  Hood") === 'Red-Valks-Hood', 'slug');
     console.log('[skidmons] pages selftest ok');
     return;
   }
@@ -212,7 +216,7 @@
               return '<a class="skid-c" href="/item?id=' + d.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
                 '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.rap) + '</div></div></a>';
             }).join('') + '</div>'
-          : '<div class="skid-box"><div class="ic">\uD83D\uDD0D</div><h2>Nothing here yet</h2><div class="skid-muted">No matching Roskid limiteds were found in the public inventories.</div></div>');
+          : '<div class="skid-box"><h2>Nothing here yet</h2><div class="skid-muted">No matching Roskid limiteds were found in the public inventories.</div></div>');
       });
     }
 
@@ -239,7 +243,7 @@
     function renderLeaderboard(title, sub, limit) {
       loading(title);
       function show(players) {
-        if (!players || !players.length) { main.innerHTML = header(title, sub) + '<div class="skid-box"><div class="ic">\uD83D\uDC65</div><h2>No players found</h2><div class="skid-muted">Couldn\u2019t load the Roskid leaderboard right now.</div></div>'; return; }
+        if (!players || !players.length) { main.innerHTML = header(title, sub) + '<div class="skid-box"><h2>No players found</h2><div class="skid-muted">Couldn\u2019t load the Roskid leaderboard right now.</div></div>'; return; }
         if (limit) players = players.slice(0, limit);
         var per = 10, page = 1, pages = limit ? 1 : Math.max(1, Math.ceil(players.length / per));
 
@@ -328,7 +332,7 @@
 
         main.innerHTML =
           '<h1 class="id-title">' + esc(name) +
-          '<a class="roskid-link" href="' + API + '/catalog/' + id + '" target="_blank" rel="noopener">View on Roskid \u2197</a></h1>' +
+          '<a class="roskid-link" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></h1>' +
           '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
           '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
           tile(item ? item.rap : rd.recentAveragePrice, 'RAP') +
@@ -370,7 +374,7 @@
         }
         var SUB = 'Roskid limiteds listed below their RAP \u2014 10% to 90% off.';
         function finish() {
-          if (!deals.length) { main.innerHTML = header('Deals', SUB) + '<div class="skid-box"><div class="ic">\uD83C\uDF7E</div><h2>No deals right now</h2><div class="skid-muted">No tracked Roskid limited is currently listed 10\u201390% below its RAP. Check back later.</div></div>'; return; }
+          if (!deals.length) { main.innerHTML = header('Deals', SUB) + '<div class="skid-box"><h2>No deals right now</h2><div class="skid-muted">No tracked Roskid limited is currently listed 10\u201390% below its RAP. Check back later.</div></div>'; return; }
           var sortKey = 'deal', minDeal = 10;
           var cmp = { deal: function (a, b) { return b.deal - a.deal; }, rap: function (a, b) { return b.rap - a.rap; }, price: function (a, b) { return a.price - b.price; }, name: function (a, b) { return (a.name || '').localeCompare(b.name || ''); } };
           main.innerHTML = header('Deals', SUB) +
@@ -391,10 +395,10 @@
     function staticPage(title, html) { main.innerHTML = header(title, '') + '<div class="skid-muted">' + html + '</div>'; }
     function placeholder(title) {
       main.innerHTML = header(title, '') +
-        '<div class="skid-box"><div class="ic">\uD83D\uDEA7</div><h2>' + esc(title) + ' is coming soon</h2>' +
+        '<div class="skid-box"><h2>' + esc(title) + ' is coming soon</h2>' +
         '<div class="skid-muted" style="max-width:520px;margin:0 auto">This section needs data Roskid doesn\u2019t expose to the public yet (it\u2019s login-gated or site-computed). It\u2019ll light up once that data is available.</div></div>';
     }
-    function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><div class="ic">\uD83E\uDDED</div><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
+    function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
 
     var DISCLAIM = '<p style="margin-top:16px;font-size:12px;color:#6b7075">Skidmons is a fan-made value tracker for the Roskid community and is not affiliated with Roskid, Rolimons, or Roblox Corporation.</p>';
     var REAL = {
