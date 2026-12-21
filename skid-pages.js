@@ -1,0 +1,265 @@
+/* skidmons shared page engine — one script for every generated page.
+   Each page is the baked Roskid (Rolimons-clone) chrome; this script hides the baked
+   content inside #page_content_body and renders the right page by URL path, using the
+   same open-CORS Roskid endpoints the catalog/player pages use.
+   Routing: last path segment (…/itemtable or …/itemtable.html -> "itemtable"). */
+(function () {
+  'use strict';
+
+  var API = 'https://www.roskid.xyz'; // Roskid API; called directly from the browser (CORS open).
+  var SCAN = 60;                      // shortcut: scans users 1..SCAN; misses items/players held only by higher ids
+
+  function fmt(n) { return n == null ? '\u2014' : Number(n).toLocaleString(); }
+  function totalRap(items) { return (items || []).reduce(function (s, i) { return s + (Number(i.recentAveragePrice) || 0); }, 0); }
+  // "/foo/itemtable.html" -> "itemtable"; "/" -> "" . Pure -> unit-checked via ?selftest.
+  function pathKey(p) { return String(p || '').replace(/\.html$/i, '').replace(/\/+$/, '').split('/').pop().toLowerCase(); }
+  function mergeItems(lists) {
+    var seen = {}, out = [];
+    lists.forEach(function (d) { (d || []).forEach(function (x) {
+      if (x && x.assetId != null && !(x.assetId in seen)) { seen[x.assetId] = 1; out.push({ id: x.assetId, name: x.name, rap: x.recentAveragePrice }); }
+    }); });
+    return out.sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); });
+  }
+
+  if (location.search.indexOf('selftest') >= 0) {
+    console.assert(pathKey('/itemtable') === 'itemtable', 'pathKey plain');
+    console.assert(pathKey('/x/leaderboard.html') === 'leaderboard', 'pathKey html');
+    console.assert(pathKey('/') === '', 'pathKey root');
+    console.assert(totalRap([{ recentAveragePrice: 10 }, { recentAveragePrice: 5 }, { x: 1 }]) === 15, 'totalRap');
+    console.assert(mergeItems([[{ assetId: 1, name: 'a', recentAveragePrice: 5 }], [{ assetId: 1 }, { assetId: 2, recentAveragePrice: 9 }]]).map(function (i) { return i.id; }).join() === '2,1', 'mergeItems dedupe+sort');
+    console.log('[skidmons] pages selftest ok');
+    return;
+  }
+
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  function get(path) { return fetch(path.charAt(0) === '/' || /^https?:/.test(path) ? path : '/' + path).then(function (r) { if (!r.ok) throw new Error('API ' + r.status); return r.json(); }); }
+  function thumb(id) { return API + '/asset-thumbnail/image?assetId=' + id + '&width=150&height=150&format=png'; }
+  var IMG = ' onerror="this.style.visibility=\'hidden\'"'; // hide broken thumbs
+
+  function scanItems() {
+    var ids = []; for (var i = 1; i <= SCAN; i++) ids.push(i);
+    return Promise.all(ids.map(function (id) {
+      return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100').then(function (j) { return j.data || []; }).catch(function () { return []; });
+    })).then(mergeItems);
+  }
+  function scanPlayers() {
+    var ids = []; for (var i = 1; i <= SCAN; i++) ids.push(i);
+    var avatars = {};
+    var pAv = get(API + '/v1/users/avatar-headshot?userIds=' + ids.join(',') + '&size=150x150&format=Png&isCircular=false')
+      .then(function (j) { (j.data || []).forEach(function (a) { avatars[a.targetId] = a.imageUrl; }); }).catch(function () {});
+    var pPlayers = Promise.all(ids.map(function (id) {
+      return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100')
+        .then(function (j) { var c = j.data || []; return { id: id, rap: totalRap(c), count: c.length }; }).catch(function () { return { id: id, rap: 0, count: 0 }; });
+    }));
+    return Promise.all([pPlayers, pAv]).then(function (r) {
+      return r[0].filter(function (p) { return p.rap > 0 || p.count > 0; })
+        .map(function (p) { p.avatar = avatars[p.id] || ''; return p; })
+        .sort(function (a, b) { return b.rap - a.rap; });
+    });
+  }
+
+  // Items cache shared across renderers: instant paint from the snapshot, then one live re-scan.
+  var ITEMS = null;
+  function withItems(onData) {
+    if (ITEMS) { onData(ITEMS); }
+    get('/items.json').then(function (x) { if (!ITEMS) { ITEMS = x || []; onData(ITEMS); } }).catch(function () {})
+      .then(function () { return scanItems(); }).then(function (x) { if (x && x.length) { ITEMS = x; onData(ITEMS); } }).catch(function () {});
+    // shortcut: load-time refresh only (no setInterval) to avoid repeated 60-request bursts on secondary pages
+  }
+
+  function ready(fn) { document.readyState !== 'loading' ? fn() : document.addEventListener('DOMContentLoaded', fn); }
+
+  ready(function () {
+    var body = document.getElementById('page_content_body');
+    if (!body) return;
+
+    var style = document.createElement('style');
+    style.textContent =
+      '#navbarUgcDropdown,[aria-labelledby="navbarUgcDropdown"],.navbar_menu_item_outer:has(#navbarUgcDropdown),.nav-item:has(#navbarUgcDropdown){display:none!important}' +
+      '#skid-main{max-width:1138px;margin:16px auto 40px;padding:0 12px;color:#e8eaed}' +
+      '#skid-main h1{font-size:26px;margin:0 0 4px;color:#fff}' +
+      '#skid-main .sub{color:#9aa0a6;font-size:13px;margin:0 0 20px}' +
+      '#skid-main a{color:#e05658}' +
+      '.skid-muted{color:#9aa0a6;font-size:14px;line-height:1.7}' +
+      '.skid-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}' +
+      '.skid-c{background:#1e2024;border:1px solid #34383d;border-radius:8px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
+      '.skid-c:hover{border-color:#d9383a}' +
+      '.skid-t a.lnk{color:inherit;text-decoration:none}.skid-t tr.lnk{cursor:pointer}' +
+      '.id-wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:18px}' +
+      '.id-wrap img{width:180px;height:180px;object-fit:contain;background:#2b2f34;border-radius:8px}' +
+      '.id-stats{display:flex;gap:28px;flex-wrap:wrap;margin-top:10px}' +
+      '.id-stats b{color:#d9383a;font-size:20px;display:block;line-height:1.1}.id-stats span{color:#9aa0a6;font-size:12px}' +
+      '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
+      '.skid-c .b{padding:9px 10px}.skid-c .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}' +
+      'table.skid-t{width:100%;border-collapse:collapse;font-size:14px}' +
+      '.skid-t th,.skid-t td{padding:9px 12px;border-bottom:1px solid #2b2f34;text-align:left;white-space:nowrap}' +
+      '.skid-t th{color:#9aa0a6;font-weight:600;cursor:pointer;user-select:none}' +
+      '.skid-t td.num,.skid-t th.num{text-align:right}' +
+      '.skid-t tr:hover td{background:#1e2024}' +
+      '.skid-t .img{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:9px;background:#2b2f34;border-radius:4px}' +
+      '.skid-t .rank{color:#d9383a;font-weight:700}' +
+      '.skid-bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}' +
+      '.skid-in{background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:6px;padding:9px 12px;font-size:14px;max-width:360px;flex:1}' +
+      '.skid-btn{background:#d9383a;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:14px}' +
+      '.skid-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:44px 24px;text-align:center;margin-top:10px}' +
+      '.skid-box .ic{font-size:34px}.skid-box h2{margin:12px 0 8px;color:#fff;font-size:20px}' +
+      '.tc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.tc-wrap{grid-template-columns:1fr}}' +
+      '.tc-side{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:14px}' +
+      '.tc-side h3{margin:0 0 10px;font-size:15px;color:#fff}' +
+      '.tc-list{list-style:none;padding:0;margin:0 0 10px;max-height:320px;overflow:auto}' +
+      '.tc-list li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #2b2f34;font-size:13px}' +
+      '.tc-list li img{width:30px;height:30px;object-fit:contain;background:#2b2f34;border-radius:4px}' +
+      '.tc-list li .rm{margin-left:auto;color:#9aa0a6;cursor:pointer;font-weight:700}' +
+      '.tc-tot{font-weight:700;color:#e05658}.tc-diff{margin-top:16px;font-size:16px;font-weight:700;text-align:center}';
+    document.head.appendChild(style);
+
+    var main = document.createElement('div');
+    main.id = 'skid-main';
+    body.insertBefore(main, body.firstChild);
+    function hideBaked() { Array.prototype.forEach.call(body.children, function (c) { if (c !== main) c.style.setProperty('display', 'none', 'important'); }); }
+    hideBaked();
+    new MutationObserver(hideBaked).observe(body, { childList: true });
+
+    function header(title, sub) { return '<h1>' + esc(title) + '</h1>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : ''); }
+    function loading(t) { main.innerHTML = header(t, '') + '<div class="skid-muted">Loading live Roskid data\u2026</div>'; }
+
+    // ---- renderers ----
+    function renderGrid(title, sub, freeOnly) {
+      loading(title);
+      withItems(function (items) {
+        var list = freeOnly ? items.filter(function (d) { return !d.rap; }) : items;
+        main.innerHTML = header(title, sub) + (list.length
+          ? '<div class="skid-g">' + list.map(function (d) {
+              return '<a class="skid-c" href="/item?id=' + d.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
+                '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.rap) + '</div></div></a>';
+            }).join('') + '</div>'
+          : '<div class="skid-box"><div class="ic">\uD83D\uDD0D</div><h2>Nothing here yet</h2><div class="skid-muted">No matching Roskid limiteds were found in the public inventories.</div></div>');
+      });
+    }
+
+    function renderTable(title, sub) {
+      loading(title);
+      var dir = 1, key = 'rap'; // dir 1 = descending (highest RAP first)
+      withItems(function (items) {
+        function draw() {
+          var rows = items.slice().sort(function (a, b) { var x = a[key], y = b[key]; if (key === 'name') { x = (x || '').toLowerCase(); y = (y || '').toLowerCase(); return x < y ? -dir : x > y ? dir : 0; } return ((y || 0) - (x || 0)) * dir; });
+          main.innerHTML = header(title, sub) +
+            '<table class="skid-t"><thead><tr><th>#</th><th data-k="name">Item</th><th class="num" data-k="rap">RAP</th></tr></thead><tbody>' +
+            rows.map(function (d, i) {
+              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
+            }).join('') + '</tbody></table>';
+          main.querySelectorAll('th[data-k]').forEach(function (th) { th.onclick = function () { var k = th.dataset.k; if (k === key) dir = -dir; else { key = k; dir = 1; } draw(); }; });
+        }
+        draw();
+      });
+    }
+
+    function renderPlayers(title, sub, limit) {
+      loading(title);
+      scanPlayers().then(function (players) {
+        var list = limit ? players.slice(0, limit) : players;
+        main.innerHTML = header(title, sub) + (list.length
+          ? '<table class="skid-t"><thead><tr><th>#</th><th>Player</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' +
+            list.map(function (p, i) {
+              return '<tr class="lnk" onclick="location.href=\'/player?id=' + p.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" alt="" src="' + esc(p.avatar) + '"' + IMG + '>User ' + p.id + '</td><td class="num">' + fmt(p.rap) + '</td><td class="num">' + fmt(p.count) + '</td></tr>';
+            }).join('') + '</tbody></table>' +
+            '<p class="sub" style="margin-top:14px">Ranked from public Roskid inventories (users 1\u2013' + SCAN + '). Look up any user on the <a href="/player">Player Lookup</a>.</p>'
+          : '<div class="skid-box"><div class="ic">\uD83D\uDC65</div><h2>No players found</h2><div class="skid-muted">Couldn\u2019t reach Roskid inventories right now.</div></div>');
+      }).catch(function () { main.innerHTML = header(title, sub) + '<div class="skid-box"><div class="ic">\u26A0\uFE0F</div><h2>Couldn\u2019t load</h2><div class="skid-muted">The Roskid API may be down.</div></div>'; });
+    }
+
+    function renderTradeCalc() {
+      main.innerHTML = header('Trade Calculator', 'Add Roskid limiteds to each side and compare total RAP.') +
+        '<div class="skid-bar"><input class="skid-in" id="tc-q" list="tc-items" placeholder="Type an item name\u2026"><button class="skid-btn" data-side="L">Add to yours</button><button class="skid-btn" data-side="R" style="background:#555">Add to theirs</button></div>' +
+        '<datalist id="tc-items"></datalist>' +
+        '<div class="tc-wrap"><div class="tc-side"><h3>Your items \u2014 <span class="tc-tot" id="tc-tL">0</span></h3><ul class="tc-list" id="tc-L"></ul></div>' +
+        '<div class="tc-side"><h3>Their items \u2014 <span class="tc-tot" id="tc-tR">0</span></h3><ul class="tc-list" id="tc-R"></ul></div></div>' +
+        '<div class="tc-diff" id="tc-diff"></div>';
+      var sides = { L: [], R: [] };
+      withItems(function (items) {
+        document.getElementById('tc-items').innerHTML = items.map(function (d) { return '<option value="' + esc(d.name || d.id) + '">'; }).join('');
+        var byName = {}; items.forEach(function (d) { byName[(d.name || '').toLowerCase()] = d; });
+        function redraw() {
+          ['L', 'R'].forEach(function (s) {
+            var tot = sides[s].reduce(function (a, d) { return a + (d.rap || 0); }, 0);
+            document.getElementById('tc-t' + s).textContent = fmt(tot);
+            document.getElementById('tc-' + s).innerHTML = sides[s].map(function (d, i) {
+              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.rap) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
+            }).join('');
+          });
+          var dl = sides.L.reduce(function (a, d) { return a + (d.rap || 0); }, 0), dr = sides.R.reduce(function (a, d) { return a + (d.rap || 0); }, 0);
+          var diff = dl - dr;
+          document.getElementById('tc-diff').innerHTML = diff === 0 ? 'Even trade' : (diff > 0 ? 'You give <span style="color:#e05658">' + fmt(diff) + '</span> more RAP' : 'You gain <span style="color:#4caf50">' + fmt(-diff) + '</span> more RAP');
+        }
+        main.querySelectorAll('button[data-side]').forEach(function (b) { b.onclick = function () { var d = byName[(document.getElementById('tc-q').value || '').toLowerCase()]; if (d) { sides[b.dataset.side].push(d); redraw(); } }; });
+        main.addEventListener('click', function (e) { var r = e.target.closest('.rm'); if (r) { sides[r.dataset.s].splice(+r.dataset.i, 1); redraw(); } });
+        redraw();
+      });
+    }
+
+    function renderItemDetail(id) {
+      if (!/^\d+$/.test(String(id || ''))) { notFound(); return; }
+      loading('Item ' + id);
+      Promise.allSettled([get('/items.json'), get(API + '/apisite/economy/v1/assets/' + id + '/resale-data')]).then(function (r) {
+        var item = r[0].status === 'fulfilled' ? (r[0].value || []).filter(function (x) { return String(x.id) === String(id); })[0] : null;
+        var rd = r[1].status === 'fulfilled' ? (r[1].value || {}) : {};
+        var name = (item && item.name) || 'Item ' + id;
+        main.innerHTML = header(name, 'Roskid limited \u00b7 ID ' + id) +
+          '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
+          '<div><b>' + fmt(item ? item.rap : rd.recentAveragePrice) + '</b><span>RAP</span></div>' +
+          '<div><b>' + fmt(rd.assetStock) + '</b><span>Stock</span></div>' +
+          '<div><b>' + fmt(rd.sales) + '</b><span>Sales</span></div>' +
+          (rd.originalPrice != null ? '<div><b>' + fmt(rd.originalPrice) + '</b><span>Original price</span></div>' : '') +
+          '</div><p class="sub" style="margin-top:18px"><a href="/catalog">\u2190 Back to catalog</a></p></div></div>';
+      });
+    }
+
+    function staticPage(title, html) { main.innerHTML = header(title, '') + '<div class="skid-muted">' + html + '</div>'; }
+    function placeholder(title) {
+      main.innerHTML = header(title, '') +
+        '<div class="skid-box"><div class="ic">\uD83D\uDEA7</div><h2>' + esc(title) + ' is coming soon</h2>' +
+        '<div class="skid-muted" style="max-width:520px;margin:0 auto">This section needs data Roskid doesn\u2019t expose to the public yet (it\u2019s login-gated or site-computed). It\u2019ll light up once that data is available.</div></div>';
+    }
+    function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><div class="ic">\uD83E\uDDED</div><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
+
+    var DISCLAIM = '<p style="margin-top:16px;font-size:12px;color:#6b7075">Skidmons is a fan-made value tracker for the Roskid community and is not affiliated with Roskid, Rolimons, or Roblox Corporation.</p>';
+    var REAL = {
+      'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by RAP.'); },
+      'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.', false); },
+      'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds currently showing no RAP.', true); },
+      'players': function () { renderPlayers('Players', 'Roskid players ranked by inventory value.', 0); },
+      'leaderboard': function () { renderPlayers('Leaderboard', 'Top Roskid players by total RAP.', 0); },
+      'halloffame': function () { renderPlayers('Hall of Fame', 'The highest-value Roskid players.', 10); },
+      'tradecalculator': renderTradeCalc,
+      'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
+      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site stores no accounts and no personal data, and sets no tracking cookies. Use it at your own risk.' + DISCLAIM); },
+      'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
+      // catalog dropdown subcategories that map to data we actually have
+      'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.', false); },
+      'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items currently showing no RAP.', true); }
+    };
+    var PLACEHOLDER = {
+      trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
+      marketactivity: 'Market Activity', leaks: 'Leaks', rolibadges: 'Skidbadges', staff: 'Staff', games: 'Games',
+      gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
+      groups: 'Groups', deals: 'Deals', verify: 'Verify', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
+      // catalog/marketplace subcategories with no public Roskid data
+      accessories: 'Accessories', faces: 'Faces', 'hair-accessories': 'Hair Accessories', clothing: 'Clothing',
+      'avatar-body-parts': 'Avatar Body Parts', 'avatar-animations': 'Avatar Animations', 'new': 'New Items', 'new-ugc': 'New UGC',
+      'new-ugc-emotes': 'New UGC Emotes', 'new-ugc-makeup': 'New UGC Makeup', 'deleted-ugc': 'Deleted UGC', deleted: 'Deleted Items'
+    };
+
+    var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
+    var k = pathKey(location.pathname);
+    if (mItem) renderItemDetail(mItem[1]);
+    else if (k === 'item') renderItemDetail(new URLSearchParams(location.search).get('id'));
+    else if (REAL[k]) REAL[k]();
+    else if (PLACEHOLDER[k]) placeholder(PLACEHOLDER[k]);
+    else notFound();
+
+    // rebrand any remaining baked "Roblox" text to "Roskid" (same walker as the live pages)
+    function rebrand(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, hits = []; while (n = w.nextNode()) { var p = n.parentNode; if (p && (p.tagName === 'SCRIPT' || p.tagName === 'STYLE')) continue; if (/roblox/i.test(n.nodeValue)) hits.push(n); } hits.forEach(function (t) { t.nodeValue = t.nodeValue.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }); if (/roblox/i.test(document.title)) document.title = document.title.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }
+    rebrand(document.body); setTimeout(function () { rebrand(document.body); }, 1500);
+  });
+})();

@@ -108,6 +108,10 @@
       else res.innerHTML = '<div class="skid-card skid-muted">Enter a numeric user ID — this API has no username lookup.</div>';
     }, true);
 
+    // deep-link: /player?id=123 auto-runs the lookup (used by leaderboard rows)
+    var pre = new URLSearchParams(location.search).get('id');
+    if (pre && /^\d+$/.test(pre)) { box.value = pre; lookup(pre); }
+
     function rebrand(root){ var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,hits=[];
       while(n=w.nextNode()){ var p=n.parentNode; if(p&&(p.tagName==='SCRIPT'||p.tagName==='STYLE'))continue;
         if(/roblox/i.test(n.nodeValue))hits.push(n); }
