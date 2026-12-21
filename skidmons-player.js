@@ -19,6 +19,7 @@
   }
 
   var fmt = function (n) { return n == null ? '\u2014' : Number(n).toLocaleString(); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
 
   function ready(fn) {
     if (document.readyState !== 'loading') fn();
@@ -61,8 +62,8 @@
       });
     }
 
-    function lookup(id) {
-      res.innerHTML = '<div class="skid-card skid-muted">Loading player ' + id + '\u2026</div>';
+    function lookup(id, name) {
+      res.innerHTML = '<div class="skid-card skid-muted">Loading player ' + esc(name || id) + '\u2026</div>';
       Promise.allSettled([
         get('/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100'), // shortcut: first 100 only, no cursor paging — loop nextPageCursor when inventories exceed 100
         get('/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false'),
@@ -78,7 +79,7 @@
         res.innerHTML =
           '<div class="skid-card"><div class="skid-head">' +
           '<img src="' + (avatar || '') + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
-          '<div><h2>User ' + id + '</h2><div class="skid-stats">' +
+          '<div><h2>' + esc(name || ('User ' + id)) + '</h2><div class="skid-stats">' +
           '<div><b>' + fmt(totalRap(coll)) + '</b><span>RAP</span></div>' +
           '<div><b>' + fmt(coll.length) + '</b><span>Collectibles</span></div>' +
           '<div><b>' + fmt(friends) + '</b><span>Friends</span></div>' +
@@ -98,19 +99,30 @@
       });
     }
 
+    // Username -> id comes from the baked names.json (the live username endpoint is CORS-blocked);
+    // the profile view then uses the CORS-open /v1 endpoints, so it works for any resolved id.
+    var byName = {}, idToName = {};
+    function go(v) {
+      v = (v || '').trim();
+      if (!v) return;
+      if (/^\d+$/.test(v)) return lookup(v, idToName[v]);
+      var e = byName[v.toLowerCase()];
+      if (e) lookup(e.id, e.n);
+      else res.innerHTML = '<div class="skid-card skid-muted">No Roskid user named \u201c' + esc(v) + '\u201d was found. Try their exact username, or their numeric user ID.</div>';
+    }
     // Capture phase + stopImmediatePropagation so we beat the page's own search handler.
     box.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      var v = box.value.trim();
-      if (/^\d+$/.test(v)) lookup(v);
-      else res.innerHTML = '<div class="skid-card skid-muted">Enter a numeric user ID — this API has no username lookup.</div>';
+      go(box.value);
     }, true);
-
-    // deep-link: /player?id=123 auto-runs the lookup (used by leaderboard rows)
-    var pre = new URLSearchParams(location.search).get('id');
-    if (pre && /^\d+$/.test(pre)) { box.value = pre; lookup(pre); }
+    fetch('/names.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (m) {
+      byName = m || {};
+      Object.keys(byName).forEach(function (k) { idToName[byName[k].id] = byName[k].n; });
+      var pre = new URLSearchParams(location.search).get('id'); // leaderboard rows deep-link by id
+      if (pre) { box.value = idToName[pre] || pre; go(pre); }
+    });
 
     function rebrand(root){ var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,hits=[];
       while(n=w.nextNode()){ var p=n.parentNode; if(p&&(p.tagName==='SCRIPT'||p.tagName==='STYLE'))continue;

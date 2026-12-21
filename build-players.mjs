@@ -31,7 +31,7 @@ async function fetchUser(id) {
     const r = await fetch(`${API}/apisite/users/v1/users/${id}`, { headers: UA });
     if (!r.ok) return null;
     const u = await r.json();
-    return { id: u.id, name: u.displayName || u.name || ('User ' + u.id), rap: Number(u.inventoryRap) || 0, verified: !!u.hasVerifiedBadge, isBanned: !!u.isBanned };
+    return { id: u.id, name: u.displayName || u.name || ('User ' + u.id), username: u.name || '', rap: Number(u.inventoryRap) || 0, verified: !!u.hasVerifiedBadge, isBanned: !!u.isBanned };
   } catch { return null; }
 }
 
@@ -40,6 +40,17 @@ const users = [];
 for (let i = 0; i < ids.length; i += CHUNK) {
   users.push(...await Promise.all(ids.slice(i, i + CHUNK).map(fetchUser)));
 }
+
+// name/displayName -> id (lowercased) for the player search box, all scanned non-banned users,
+// not just ranked ones. The username->id endpoint is CORS-blocked, so the browser reads this instead.
+const names = {};
+for (const u of users) {
+  if (!u || u.isBanned) continue;
+  const e = { id: u.id, n: u.name }; // u.name already = displayName || username, for pretty header display
+  if (u.username) names[u.username.toLowerCase()] = e;
+  if (u.name && u.name.toLowerCase() !== (u.username || '').toLowerCase()) names[u.name.toLowerCase()] = e;
+}
+writeFileSync('names.json', JSON.stringify(names));
 
 const ranked = rank(users);
 
@@ -62,4 +73,4 @@ for (let i = 0; i < rIds.length; i += 100) {
 
 const players = ranked.map(({ id, name, rap, verified }) => ({ id, name, rap, verified, avatar: avatars[id] || '' }));
 writeFileSync('players.json', JSON.stringify(players));
-console.log(`players.json: ${players.length} ranked players, ${Object.keys(avatars).length} with avatars (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.rap).join(', ')}`);
+console.log(`players.json: ${players.length} ranked players, ${Object.keys(avatars).length} with avatars; names.json: ${Object.keys(names).length} name->id (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.rap).join(', ')}`);
