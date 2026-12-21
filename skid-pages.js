@@ -34,6 +34,13 @@
     out.push(total);
     return out;
   }
+  // lowest listed price vs RAP -> discount %. null when not a priced deal.
+  function dealPct(rap, prices) {
+    var valid = (prices || []).filter(function (p) { return p > 0; });
+    if (!valid.length || !(rap > 0)) return null;
+    var price = Math.min.apply(null, valid);
+    return { price: price, deal: Math.round((rap - price) / rap * 100) };
+  }
 
   if (location.search.indexOf('selftest') >= 0) {
     console.assert(pathKey('/itemtable') === 'itemtable', 'pathKey plain');
@@ -45,6 +52,8 @@
     console.assert(pageList(1, 200).join() === '1,2,3,4,5,...,200', 'pageList start');
     console.assert(pageList(100, 200).join() === '1,...,99,100,101,...,200', 'pageList middle');
     console.assert(pageList(200, 200).join() === '1,...,196,197,198,199,200', 'pageList end');
+    console.assert(JSON.stringify(dealPct(1000, [600, 576])) === '{"price":576,"deal":42}', 'dealPct min+round');
+    console.assert(dealPct(1000, []) === null && dealPct(0, [5]) === null, 'dealPct guards');
     console.log('[skidmons] pages selftest ok');
     return;
   }
@@ -147,7 +156,18 @@
       '.lb-pg button:hover:not(:disabled){border-color:#d9383a}' +
       '.lb-pg button.active{background:#d9383a;border-color:#d9383a;color:#fff;font-weight:700}' +
       '.lb-pg button:disabled{opacity:.4;cursor:default}' +
-      '.lb-pg .dots{color:#9aa0a6;padding:0 2px}';
+      '.lb-pg .dots{color:#9aa0a6;padding:0 2px}' +
+      // deals grid (Rolimons-style: image + Price/RAP/Deal)
+      '.dl-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px}' +
+      '.dl-c{background:#1e2024;border:1px solid #34383d;border-radius:6px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
+      '.dl-c:hover{border-color:#d9383a}' +
+      '.dl-h{padding:7px 10px;font-weight:700;font-size:14px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #2b2f34}' +
+      '.dl-c.hot .dl-h{background:#1f6f45;border-bottom-color:#1f6f45}' +
+      '.dl-b{display:flex;gap:10px;padding:10px}' +
+      '.dl-b img{width:96px;height:96px;object-fit:contain;background:#26292e;border-radius:4px;flex:none}' +
+      '.dl-s{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px}' +
+      '.dl-row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}' +
+      '.dl-row span{color:#9aa0a6}.dl-row b{font-weight:700;color:#e8eaed}.dl-row b.pct{color:#62c462}';
     document.head.appendChild(style);
 
     var main = document.createElement('div');
@@ -271,6 +291,40 @@
       });
     }
 
+    // Deals: items whose lowest live listing is 10-90% below RAP. Lowest price comes from the
+    // (CORS-open) resellers endpoint, one call per tracked item, run in small batches.
+    function renderDeals() {
+      loading('Deals');
+      get('/items.json').then(function (items) { scan(items || []); }).catch(function () { scan([]); });
+      function scan(items) {
+        var deals = [];
+        (function run(i) {
+          if (i >= items.length) return finish();
+          Promise.all(items.slice(i, i + 8).map(function (it) {
+            return get(API + '/apisite/economy/v1/assets/' + it.id + '/resellers?limit=10')
+              .then(function (j) {
+                var d = dealPct(it.rap, (j.data || []).map(function (r) { return r.price; }));
+                if (d && d.deal >= 10 && d.deal <= 90) deals.push({ id: it.id, name: it.name, rap: it.rap, price: d.price, deal: d.deal });
+              }).catch(function () {});
+          })).then(function () { run(i + 8); });
+        })(0);
+        function card(d) {
+          return '<a class="dl-c' + (d.deal >= 20 ? ' hot' : '') + '" href="/item?id=' + d.id + '">' +
+            '<div class="dl-h" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div>' +
+            '<div class="dl-b"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '>' +
+            '<div class="dl-s"><div class="dl-row"><span>Price</span><b>' + fmt(d.price) + '</b></div>' +
+            '<div class="dl-row"><span>RAP</span><b>' + fmt(d.rap) + '</b></div>' +
+            '<div class="dl-row"><span>Deal</span><b class="pct">' + d.deal + '%</b></div></div></div></a>';
+        }
+        function finish() {
+          deals.sort(function (a, b) { return b.deal - a.deal; });
+          main.innerHTML = header('Deals', 'Roskid limiteds listed below their RAP \u2014 10% to 90% off, biggest first.') + (deals.length
+            ? '<div class="dl-g">' + deals.map(card).join('') + '</div>'
+            : '<div class="skid-box"><div class="ic">\uD83C\uDF7E</div><h2>No deals right now</h2><div class="skid-muted">No tracked Roskid limited is currently listed 10\u201390% below its RAP. Check back later.</div></div>');
+        }
+      }
+    }
+
     function staticPage(title, html) { main.innerHTML = header(title, '') + '<div class="skid-muted">' + html + '</div>'; }
     function placeholder(title) {
       main.innerHTML = header(title, '') +
@@ -288,6 +342,7 @@
       'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.', 0); },
       'halloffame': function () { renderLeaderboard('Hall of Fame', 'The highest-value Roskid players.', 10); },
       'tradecalculator': renderTradeCalc,
+      'deals': renderDeals,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
       'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site stores no accounts and no personal data, and sets no tracking cookies. Use it at your own risk.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
@@ -299,7 +354,7 @@
       trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
       marketactivity: 'Market Activity', leaks: 'Leaks', rolibadges: 'Skidbadges', staff: 'Staff', games: 'Games',
       gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
-      groups: 'Groups', deals: 'Deals', verify: 'Verify', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
+      groups: 'Groups', verify: 'Verify', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
       // catalog/marketplace subcategories with no public Roskid data
       accessories: 'Accessories', faces: 'Faces', 'hair-accessories': 'Hair Accessories', clothing: 'Clothing',
       'avatar-body-parts': 'Avatar Body Parts', 'avatar-animations': 'Avatar Animations', 'new': 'New Items', 'new-ugc': 'New UGC',
