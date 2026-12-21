@@ -199,13 +199,12 @@
       function show(players) {
         if (!players || !players.length) { main.innerHTML = header(title, sub) + '<div class="skid-box"><div class="ic">\uD83D\uDC65</div><h2>No players found</h2><div class="skid-muted">Couldn\u2019t load the Roskid leaderboard right now.</div></div>'; return; }
         if (limit) players = players.slice(0, limit);
-        var ids = players.map(function (p) { return p.id; }), avatars = {};
         var per = 10, page = 1, pages = limit ? 1 : Math.max(1, Math.ceil(players.length / per));
 
         function card(p, rank) {
           return '<a class="lb-c" href="/player?id=' + p.id + '">' +
             '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<span class="vb">\u2713</span>' : '') + '</div>' +
-            '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(avatars[p.id] || '') + '"' + IMG + '></div>' +
+            '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(p.avatar || '') + '"' + IMG + '></div>' +
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + rank + '</b></div>' +
             '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.rap) + '</b></div>' +
             '<div class="lb-row"><span>RAP</span><b class="r">R$ ' + fmt(p.rap) + '</b></div></div></a>';
@@ -220,13 +219,10 @@
             '<p class="sub" style="margin-top:16px">Value mirrors RAP \u2014 Roskid has no separate value metric. Ranked from public Roskid inventories.</p>';
           main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); window.scrollTo(0, 0); } }; });
         }
-        draw(); // instant paint from players.json
-        get(API + '/v1/users/avatar-headshot?userIds=' + ids.join(',') + '&size=150x150&format=Png&isCircular=false')
-          .then(function (j) { (j.data || []).forEach(function (a) { avatars[a.targetId] = a.imageUrl; }); }).catch(function () {})
-          .then(function () { draw(); }); // repaint once avatars arrive
+        draw(); // avatars are baked into players.json (full-body); no live fetch needed
       }
       get('/players.json').then(function (p) { show(p || []); })
-        .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, verified: false }; })); }).catch(function () { show([]); }); });
+        .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
     }
 
     function renderTradeCalc() {

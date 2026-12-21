@@ -41,6 +41,25 @@ for (let i = 0; i < ids.length; i += CHUNK) {
   users.push(...await Promise.all(ids.slice(i, i + CHUNK).map(fetchUser)));
 }
 
-const players = rank(users).map(({ id, name, rap, verified }) => ({ id, name, rap, verified }));
+const ranked = rank(users);
+
+// full-body avatar thumbnails: the endpoint sends no CORS header (unreachable from the
+// browser), but the PNG it points to loads fine in an <img>, so we bake the URL per player.
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const avatars = {};
+const rIds = ranked.map((u) => u.id);
+for (let i = 0; i < rIds.length; i += 100) {
+  const url = `${API}/apisite/thumbnails/v1/users/avatar?userIds=${rIds.slice(i, i + 100).join(',')}&size=150x150&format=Png&isCircular=false`;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const r = await fetch(url, { headers: UA });
+      if (r.status === 429 || r.status >= 500) { await sleep(2000 * (attempt + 1)); continue; } // back off the rate limiter
+      if (r.ok) for (const a of ((await r.json()).data || [])) if (a.imageUrl) avatars[a.targetId] = a.imageUrl;
+      break;
+    } catch { await sleep(2000 * (attempt + 1)); } // leave missing after retries; card hides the broken <img>
+  }
+}
+
+const players = ranked.map(({ id, name, rap, verified }) => ({ id, name, rap, verified, avatar: avatars[id] || '' }));
 writeFileSync('players.json', JSON.stringify(players));
-console.log(`players.json: ${players.length} ranked players (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.rap).join(', ')}`);
+console.log(`players.json: ${players.length} ranked players, ${Object.keys(avatars).length} with avatars (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.rap).join(', ')}`);
