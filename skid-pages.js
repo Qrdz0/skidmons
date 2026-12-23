@@ -251,10 +251,10 @@
       '.gr-c{position:relative}#skid-main .gr-c .lb-h a{color:#fff;overflow:hidden;text-overflow:ellipsis}.gr-c .lb-h a::after{content:"";position:absolute;inset:0}' +
       '.gr-c:focus-within{border-color:#d9383a}.gr-o{position:relative;margin:-12px 0;padding:12px 0 12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
       '.lb-pg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 18px}' +
-      '.lb-pg button{min-width:30px;height:30px;padding:0 7px;background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:4px;font-size:13px;cursor:pointer}' +
-      '.lb-pg button:hover:not(:disabled){border-color:#d9383a}' +
-      '.lb-pg button.active{background:#d9383a;border-color:#d9383a;color:#fff;font-weight:700}' +
-      '.lb-pg button:disabled{opacity:.4;cursor:default}' +
+      '.lb-pg button{display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;padding:0 8px;background:transparent;border:0;color:#c7ccd1;border-radius:6px;font-size:14px;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color .12s,color .12s}@media(max-width:480px){.lb-pg button{min-width:32px;height:44px;padding:0 4px}}' +
+      '.lb-pg button:hover:not(:disabled,.active){background:#34383d;color:#fff}' +
+      '.lb-pg button.active{background:#d9383a;color:#fff;font-weight:600;cursor:default}' +
+      '.lb-pg button:disabled{opacity:.35;cursor:default}' +
       '.lb-pg .dots{color:#9aa0a6;padding:0 2px}' +
       // deals grid (Rolimons-style: image + Price/RAP/Deal)
       '.dl-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:14px}' +
@@ -288,7 +288,7 @@
       '.pl-miss{text-align:center;margin-top:28px}.pl-miss p{color:#9aa3b2;font-size:14px;margin:0 0 8px}' +
       '#skid-main .pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#e12f32;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}#skid-main .pl-btn:hover{background:#d61f22}' +
       '#skid-main .pl-btn.dark{background:#303642;border-radius:22px;padding:0 24px}#skid-main .pl-btn.dark:hover{background:#3b4250}' +
-      '#skid-main :is(.pl-btn,.pl-x,.pl-in,a.pl-c,.pl-ranges button,.legend button):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}' +
+      '#skid-main :is(.lb-pg button,.pl-btn,.pl-x,.pl-in,a.pl-c,.pl-ranges button,.legend button):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}' +
       '.pl-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}#skid-main .pl-top h1{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}#skid-main .pl-top .sub{margin:0}.pl-acts{display:flex;flex-wrap:wrap;gap:8px}' +
       '.pl-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}@media(min-width:900px){.pl-cols{grid-template-columns:340px minmax(0,1fr)}}' +
       '.pl-p{padding:16px;margin-bottom:16px}.pl-cols .pl-p{margin-bottom:0}.pl-cols{margin-bottom:16px}.pl-p h2{font-size:18px;margin:0;color:#fff}' +
@@ -378,13 +378,13 @@
         }
         function draw() {
           var start = (page - 1) * per, slice = players.slice(start, start + per);
-          var pager = pages <= 1 ? '' : '<div class="lb-pg"><button data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>\u25C0</button>' +
-            pageList(page, pages).map(function (n) { return n === '...' ? '<span class="dots">\u2026</span>' : '<button data-p="' + n + '" class="' + (n === page ? 'active' : '') + '">' + n + '</button>'; }).join('') +
-            '<button data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>\u25B6</button></div>';
+          var pager = pages <= 1 ? '' : '<nav class="lb-pg" aria-label="Pages"><button aria-label="Previous page" data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>' +
+            pageList(page, pages).map(function (n) { return n === '...' ? '<span class="dots">\u2026</span>' : '<button data-p="' + n + '"' + (n === page ? ' class="active" aria-current="page"' : '') + '>' + n + '</button>'; }).join('') +
+            '<button aria-label="Next page" data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></nav>';
           main.innerHTML = header(title, sub) + pager +
             '<div class="lb-g">' + slice.map(function (p, i) { return card(p, start + i + 1); }).join('') + '</div>' +
             '<p class="sub" style="margin-top:16px">Value is set by Skidmons. Items without a set value count at their RAP. Ranked once a day from public Roskid inventories.</p>';
-          main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); window.scrollTo(0, 0); } }; });
+          main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); main.querySelector('.lb-pg .active').focus({ preventScroll: true }); window.scrollTo(0, 0); } }; });
         }
         draw(); // avatars are baked into players.json (full-body); no live fetch needed
       }
