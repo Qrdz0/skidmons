@@ -76,6 +76,9 @@
       .sort(function (a, b) { return a.indexOf(q) - b.indexOf(q) || a.length - b.length || (a < b ? -1 : 1); })
       .map(function (k) { return names[k]; }).filter(function (p) { return seen[p.id] ? false : (seen[p.id] = true); });
   }
+  var TC_MAX = 20; // most slots a side in the trade calculator
+  // What a trade gains: { by, pct }, pct null when nothing was given. Pure.
+  function tradeGain(give, get) { return { by: get - give, pct: give ? Math.round(Math.abs(get - give) / give * 100) : null }; }
   var OWNER_ID = 11; // "money", who runs Skidmons
   // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner, team }. Pure.
   function badges(s) {
@@ -131,6 +134,7 @@
     console.assert(badges({ team: true })[0].label === 'Value Team', 'team badge');
     console.assert(badges({ rarest: 'Epic Egg', owner: true, team: true }).every(function (b) { return b.icon; }) && badges({ rarest: 'X' }).pop().icon === '', 'badge icons');
     console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
+    console.assert(JSON.stringify([tradeGain(200, 150), tradeGain(0, 5), tradeGain(7, 7)]) === '[{"by":-50,"pct":25},{"by":5,"pct":null},{"by":0,"pct":0}]', 'tradeGain');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
     return;
@@ -223,20 +227,20 @@
       '.skid-btn{background:#d9383a;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:14px}' +
       '.skid-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:44px 24px;text-align:center;margin-top:10px}' +
       '.skid-box .ic{font-size:34px}.skid-box h2{margin:12px 0 8px;color:#fff;font-size:20px}' +
-      '.tc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.tc-wrap{grid-template-columns:1fr}}' +
-      '.tc-pick{position:relative;flex:1 1 220px;max-width:360px}.tc-pick .skid-in{width:100%;min-height:44px}' +
-      '#tc-items{color-scheme:dark;position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:336px;margin:0;padding:4px;overflow-y:auto;list-style:none;background:#1e2024;border:1px solid #34383d;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.4)}' +
-      '#tc-items li{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 8px;border-radius:4px;font-size:14px;cursor:pointer}' +
-      '#tc-items li:hover,#tc-items li[aria-selected=true]{background:#34383d}' +
-      '#tc-items img{flex:none;width:40px;height:40px;object-fit:contain;background:#2b2f34;border-radius:4px}' +
-      '#tc-items span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tc-items b{color:#e05658}' +
-      '.tc-side{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:14px}' +
-      '.tc-side h3{margin:0 0 10px;font-size:15px;color:#fff}' +
-      '.tc-list{list-style:none;padding:0;margin:0 0 10px;max-height:320px;overflow:auto}' +
-      '.tc-list li{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #2b2f34;font-size:13px}' +
-      '.tc-list li img{width:30px;height:30px;object-fit:contain;background:#2b2f34;border-radius:4px}' +
-      '.tc-list li .rm{margin-left:auto;color:#9aa0a6;cursor:pointer;font-weight:700}' +
-      '.tc-tot{font-weight:700;color:#e05658}.tc-diff{margin-top:16px;font-size:16px;font-weight:700;text-align:center}' +
+      '.tc-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:16px;margin:0 0 20px}.tc-wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}@media(max-width:700px){.tc-wrap{grid-template-columns:minmax(0,1fr);gap:24px}}' +
+      '.tc-side h2{margin:0 0 12px;font-size:17px;color:#fff;text-align:center}.tc-side h2 small{font-size:13px;font-weight:400;color:#9aa0a6}' +
+      '.tc-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}@media(max-width:480px){.tc-slots{grid-template-columns:repeat(4,minmax(0,1fr))}}' +
+      '.tc-slots button{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:1;min-width:0;padding:0;border:1px solid #34383d;border-radius:6px;background:#2b2f34;color:#9aa0a6;cursor:pointer}.tc-slots button:hover{border-color:#6b7075}.tc-slots button[aria-pressed=true]{border-color:#e54c4e;color:#e6e9ef}' +
+      '.tc-slots img{width:100%;height:100%;padding:4px 4px 18px;object-fit:contain}.tc-slots b{position:absolute;left:0;right:0;bottom:2px;font-size:12px;color:#f07178;font-variant-numeric:tabular-nums}.tc-slots i{position:absolute;top:0;right:5px;font-style:normal;font-size:16px;line-height:20px;color:#c7ccd1}' +
+      '.tc-rs{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0 12px;font-weight:600;color:#c7ccd1}.tc-rs input{width:140px;height:44px;padding:0 12px;border:1px solid #4b5056;border-radius:6px;background:#1b1f26;color:#e6e9ef;font:inherit;font-size:16px}' +
+      '.tc-side dl{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:0;align-items:baseline}.tc-side dt{text-align:right;font-weight:400;font-size:13px;color:#9aa0a6}.tc-side dd{margin:0;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}.tc-side .v,.tc-i .n.v b{color:#f07178}.tc-side .r{color:#4cc266}' +
+      '.tc-diff{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 28px;max-width:560px;margin:20px auto 0;padding:12px 16px;border-radius:6px;background:#2b2f34;color:#c7ccd1;font-weight:600;text-align:center}.tc-diff .up{color:#4cc266}.tc-diff .down{color:#f07178}' +
+      '.tc-bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}.tc-q{position:relative;flex:1 1 240px}.tc-q input{width:100%;height:44px;padding:0 48px 0 14px;border:1px solid #4b5056;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px}.tc-q button{position:absolute;top:0;right:0;width:44px;height:44px;border:0;background:none;color:#c7ccd1;font-size:20px;cursor:pointer}' +
+      '.tc-max{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#c7ccd1}.tc-max select{height:44px;padding:0 10px;border:1px solid #4b5056;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px;color-scheme:dark}' +
+      '.tc-say{margin:12px 0;font-size:14px;color:#9aa0a6}.tc-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:12px}' +
+      '.tc-i{display:block;min-width:0;padding:8px;border:1px solid #34383d;border-radius:6px;background:#252a33;color:#e6e9ef;font:inherit;font-size:13px;text-align:left;cursor:pointer}.tc-i:hover{border-color:#e54c4e}.tc-i strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.tc-i .pic{position:relative;display:block;height:112px;margin:8px 0;border-radius:4px;background:#2b2f34}.tc-i .pic img{width:100%;height:100%;object-fit:contain}.tc-i .pic .sk-tags{position:absolute;top:4px;left:4px}.tc-i .n{display:flex;justify-content:space-between;color:#9aa0a6}.tc-i .n b{color:#e6e9ef;font-variant-numeric:tabular-nums}' +
+      '#skid-main :is(.tc-box button,.tc-box input,.tc-box select):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}' +
       // player leaderboard cards (Rolimons-style grid)
       '.lb-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}' +
       '.lb-c{background:#1e2024;border:1px solid #34383d;border-radius:6px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
@@ -620,61 +624,90 @@
     }
 
     function renderTradeCalc() {
-      main.innerHTML = header('Trade Calculator', 'Add Roskid limiteds to each side and compare total value.') +
-        '<div class="skid-bar"><div class="tc-pick"><input class="skid-in" id="tc-q" role="combobox" aria-label="Item name" aria-autocomplete="list" aria-controls="tc-items" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="Type an item name\u2026"><ul id="tc-items" role="listbox" aria-label="Items" hidden></ul></div><button class="skid-btn" data-side="L">Add to yours</button><button class="skid-btn" data-side="R" style="background:#555">Add to theirs</button></div>' +
-        '<div class="tc-wrap"><div class="tc-side"><h3>Your items \u2014 <span class="tc-tot" id="tc-tL">0</span></h3><ul class="tc-list" id="tc-L"></ul></div>' +
-        '<div class="tc-side"><h3>Their items \u2014 <span class="tc-tot" id="tc-tR">0</span></h3><ul class="tc-list" id="tc-R"></ul></div></div>' +
-        '<div class="tc-diff" id="tc-diff"></div>';
-      var sides = { L: [], R: [] };
-      var input = document.getElementById('tc-q'), list = document.getElementById('tc-items'), all = [], shown = [], active = -1;
-      function nameOf(d) { return String(d.name || d.id); }
-      function closeList() { list.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
-      function openList() {
-        var q = input.value.trim().toLowerCase();
-        if (all.some(function (d) { return nameOf(d).toLowerCase() === q; })) q = ''; // one is already picked: offer the others again
-        shown = all.filter(function (d) { return nameOf(d).toLowerCase().indexOf(q) >= 0; });
-        list.innerHTML = shown.map(function (d, i) { return '<li id="tc-o' + i + '" role="option" aria-selected="false" data-i="' + i + '"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '><span>' + esc(nameOf(d)) + '</span><b>' + fmt(d.value) + '</b></li>'; }).join('');
-        closeList();
-        list.hidden = !shown.length;
-        input.setAttribute('aria-expanded', String(!list.hidden));
+      main.innerHTML = header('Trade Calculator', 'Click an empty slot, then click an item to put it there. Click an item in a slot to take it out.') +
+        '<div class="tc-box"><div class="tc-wrap">' + [['L', 'Offer', 'What you give'], ['R', 'Request', 'What you get']].map(function (s) {
+          return '<section class="tc-side" data-s="' + s[0] + '" aria-label="' + s[1] + '"><h2>' + s[1] + ' <small>' + s[2] + '</small></h2><div class="tc-slots"></div>' +
+            '<label class="tc-rs">R$ <input inputmode="numeric" maxlength="15" autocomplete="off" placeholder="0" aria-label="R$ in ' + s[1] + '"></label>' +
+            '<dl><dt>Value</dt><dd class="v"></dd><dt>RAP</dt><dd class="r"></dd></dl></section>';
+        }).join('') + '</div><p class="tc-diff" role="status"></p></div>' +
+        '<div class="tc-box" id="tc-pick"><div class="tc-bar"><div class="tc-q"><input id="tc-q" type="text" aria-label="Search items" autocomplete="off" spellcheck="false" placeholder="Search items"><button aria-label="Clear search" hidden>\u00d7</button></div>' +
+        '<label class="tc-max">Slots per side <select>' + Array.from({ length: TC_MAX }, function (_, i) { return '<option>' + (i + 1) + '</option>'; }).join('') + '</select></label></div>' +
+        '<p class="tc-say" role="status">Loading items</p><div class="tc-items"></div></div>';
+      var pick = document.getElementById('tc-pick'), q = document.getElementById('tc-q'), clear = pick.querySelector('button'), max = pick.querySelector('select'), grid = pick.querySelector('.tc-items'), status = pick.querySelector('.tc-say');
+      var NAME = { L: 'Offer', R: 'Request' }, box = {}, slots = { L: [], R: [] }, active = { s: 'L', i: 0 }, all = [];
+      main.querySelectorAll('.tc-side').forEach(function (el) { box[el.dataset.s] = el; });
+      var saved = 0; try { saved = +localStorage.getItem('skidSlots'); } catch (e) { /* storage is blocked, so use the default */ }
+      max.value = saved >= 1 && saved <= TC_MAX && saved % 1 === 0 ? saved : 5;
+
+      function say(text) { status.textContent = text; }
+      function filled(s) { return slots[s].filter(Boolean); }
+      function nameOf(d) { return String(d.name || 'Item ' + d.id); }
+      function robux(s) { return Number(box[s].querySelector('.tc-rs input').value.replace(/\D/g, '')) || 0; }
+      function sum(s, key) { return filled(s).reduce(function (a, d) { return a + (Number(d[key]) || 0); }, robux(s)); }
+      // the next empty slot after i on that side, going round, or null when it is full
+      function nextFree(s, i) { for (var k = 0; k < slots[s].length; k++) { var at = (i + k) % slots[s].length; if (!slots[s][at]) return { s: s, i: at }; } return null; }
+      function resize() { ['L', 'R'].forEach(function (s) { var kept = filled(s); slots[s] = Array.from({ length: +max.value }, function (_, i) { return kept[i] || null; }); }); active = nextFree(active ? active.s : 'L', 0); }
+      function totals() {
+        ['L', 'R'].forEach(function (s) { box[s].querySelector('.v').textContent = fmt(sum(s, 'value')); box[s].querySelector('.r').textContent = fmt(sum(s, 'rap')); });
+        var any = sum('L', 'value') || sum('R', 'value') || filled('L').length || filled('R').length;
+        main.querySelector('.tc-diff').innerHTML = !any ? 'Add items or R$ to see what you gain or lose' : ['value', 'rap'].map(function (key) {
+          var d = tradeGain(sum('L', key), sum('R', key)), label = key === 'rap' ? 'RAP' : 'Value';
+          return '<span class="' + (d.by > 0 ? 'up' : d.by < 0 ? 'down' : '') + '">' + label + ': ' + (d.by ? 'you ' + (d.by > 0 ? 'gain ' : 'lose ') + fmt(Math.abs(d.by)) + (d.pct == null ? '' : ' (' + d.pct + '%)') : 'even') + '</span>';
+        }).join('');
       }
-      function pick(i) { input.value = nameOf(shown[i]); closeList(); }
-      input.oninput = input.onclick = openList;
-      input.onblur = closeList;
-      list.onmousedown = function (e) { e.preventDefault(); }; // keep the input focused, so the list is still open for the click
-      list.onclick = function (e) { var o = e.target.closest('li'); if (o) pick(+o.dataset.i); };
-      input.onkeydown = function (e) {
-        if (e.key === 'Escape') closeList();
-        else if (e.key === 'Enter' && active >= 0) pick(active);
-        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-          e.preventDefault();
-          if (list.hidden) openList();
-          if (!shown.length) return;
-          if (active >= 0) list.children[active].setAttribute('aria-selected', 'false');
-          active = e.key === 'ArrowDown' ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1;
-          list.children[active].setAttribute('aria-selected', 'true');
-          list.children[active].scrollIntoView({ block: 'nearest' });
-          input.setAttribute('aria-activedescendant', 'tc-o' + active);
-        }
-      };
+      function draw() {
+        ['L', 'R'].forEach(function (s) {
+          box[s].querySelector('.tc-slots').innerHTML = slots[s].map(function (d, i) {
+            if (d) return '<button data-i="' + i + '" class="on" title="' + esc(nameOf(d)) + '" aria-label="Remove ' + esc(nameOf(d)) + ' from ' + NAME[s] + '"><img alt="" src="' + thumb(d.id) + '"' + IMG + '><b>' + fmt(d.value) + '</b><i aria-hidden="true">\u00d7</i></button>';
+            var here = !!active && active.s === s && active.i === i;
+            return '<button data-i="' + i + '" aria-pressed="' + here + '" aria-label="' + NAME[s] + ' slot ' + (i + 1) + ', empty">' + (here ? '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' : '') + '</button>';
+          }).join('');
+        });
+        var most = Math.max(filled('L').length, filled('R').length);
+        [].forEach.call(max.options, function (o) { o.disabled = +o.value < most; }); // so a smaller setting never throws items away
+        totals();
+      }
+      // shortcut: every match is drawn at once, add pages if Roskid ever passes a few hundred limiteds
+      function drawItems() {
+        var text = q.value.trim().toLowerCase(), shown = all.filter(function (d) { return nameOf(d).toLowerCase().indexOf(text) >= 0; });
+        clear.hidden = !q.value;
+        grid.innerHTML = shown.map(function (d) {
+          return '<button class="tc-i" data-id="' + d.id + '"><strong>' + esc(nameOf(d)) + '</strong><span class="pic"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '>' + cardTags(d.id) + '</span>' +
+            '<span class="n">RAP <b>' + fmt(d.rap) + '</b></span><span class="n v">Value <b>' + fmt(d.value) + '</b></span></button>';
+        }).join('');
+        say(shown.length ? shown.length + (shown.length === 1 ? ' item' : ' items') : 'No item matches that search');
+      }
+
+      main.querySelector('.tc-wrap').addEventListener('click', function (e) {
+        var b = e.target.closest('.tc-slots button'); if (!b) return;
+        var s = b.closest('.tc-side').dataset.s, i = +b.dataset.i, gone = slots[s][i];
+        slots[s][i] = null; active = { s: s, i: i };
+        draw();
+        box[s].querySelectorAll('.tc-slots button')[i].focus({ preventScroll: true });
+        if (gone) say('Removed ' + nameOf(gone) + ' from ' + NAME[s]);
+        else if (pick.getBoundingClientRect().top > innerHeight * .75) pick.scrollIntoView(); // on a phone the items start below the screen
+      });
+      main.querySelectorAll('.tc-rs input').forEach(function (el) {
+        el.addEventListener('input', totals);
+        el.addEventListener('change', function () { var n = robux(el.closest('.tc-side').dataset.s); el.value = n ? fmt(n) : ''; });
+      });
+      grid.addEventListener('click', function (e) {
+        var b = e.target.closest('.tc-i'), d = b && all.filter(function (x) { return String(x.id) === b.dataset.id; })[0]; if (!d) return;
+        if (!active) { say('That side is full. Click an empty slot on the other side, or pick more slots'); return; }
+        var s = active.s;
+        slots[s][active.i] = d; active = nextFree(s, active.i);
+        draw();
+        say('Added ' + nameOf(d) + ' to ' + NAME[s] + ', ' + filled(s).length + ' of ' + slots[s].length);
+      });
+      max.addEventListener('change', function () { try { localStorage.setItem('skidSlots', max.value); } catch (e) { /* not remembered, still works */ } resize(); draw(); });
+      q.addEventListener('input', drawItems);
+      clear.addEventListener('click', function () { q.value = ''; drawItems(); q.focus(); });
+      resize(); draw();
       withItems(function (items) { // runs again when the live items arrive
-        all = items;
-        var byName = {}; items.forEach(function (d) { byName[(d.name || '').toLowerCase()] = d; });
-        function redraw() {
-          ['L', 'R'].forEach(function (s) {
-            var tot = sides[s].reduce(function (a, d) { return a + d.value; }, 0);
-            document.getElementById('tc-t' + s).textContent = fmt(tot);
-            document.getElementById('tc-' + s).innerHTML = sides[s].map(function (d, i) {
-              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' ' + tagHtml(d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.value) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
-            }).join('');
-          });
-          var dl = sides.L.reduce(function (a, d) { return a + d.value; }, 0), dr = sides.R.reduce(function (a, d) { return a + d.value; }, 0);
-          var diff = dl - dr;
-          document.getElementById('tc-diff').innerHTML = diff === 0 ? 'Even trade' : (diff > 0 ? 'You give <span style="color:#e05658">' + fmt(diff) + '</span> more value' : 'You gain <span style="color:#4caf50">' + fmt(-diff) + '</span> more value');
-        }
-        main.querySelectorAll('button[data-side]').forEach(function (b) { b.onclick = function () { var d = byName[(document.getElementById('tc-q').value || '').toLowerCase()]; if (d) { sides[b.dataset.side].push(d); redraw(); } }; });
-        main.querySelector('.tc-wrap').onclick = function (e) { var r = e.target.closest('.rm'); if (r) { sides[r.dataset.s].splice(+r.dataset.i, 1); redraw(); } };
-        redraw();
+        all = items; // priced() already puts the most valuable first
+        var now = {}; all.forEach(function (d) { now[d.id] = d; });
+        ['L', 'R'].forEach(function (s) { slots[s] = slots[s].map(function (d) { return d && (now[d.id] || d); }); });
+        draw(); drawItems();
       });
     }
 
