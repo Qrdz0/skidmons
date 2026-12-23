@@ -4,6 +4,9 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 preview_urls = false
 
+[vars]
+DISCORD_ROLE = "1585420820560216264" # Trading Announcement Ping
+
 [[d1_databases]]
 binding = "DB"
 database_name = "skidmons-panel"
