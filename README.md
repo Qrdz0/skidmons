@@ -21,6 +21,9 @@ Everything else (`items.json`, `players.json`, `groups.json`, `names.json`, `his
 `node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily, and
 within half an hour of a values save.
 
+## After changing a script
+Run `node build-pages.mjs`. It rebuilds the pages and names each script's new version in them, so browsers do not keep using an old one.
+
 ## Local preview
 Any static server works, e.g. `npx serve`. `server.js` is an optional local dev server (also
 reverse-proxies the Roskid API) — not used by the deployed site.

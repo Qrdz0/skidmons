@@ -5,6 +5,7 @@
    Run: node build-pages.mjs   */
 import fs from 'node:fs';
 import assert from 'node:assert';
+import { createHash } from 'node:crypto';
 
 const BASE_FILE = 'player.html';
 const SOURCES = ['index.html', 'catalog.html', 'player.html']; // baked pages that carry the nav
@@ -43,6 +44,15 @@ for (const f of SOURCES) {
     if (DYNAMIC_ROOTS.has(parts[0].toLowerCase())) { dynamic.add(path); continue; }     // /item/{id} etc.
     nested.add(parts.join('/').toLowerCase());
   }
+}
+
+// --- name the exact version of each script, so a browser never pairs a new page with an old saved script ---
+const VERSIONED = /((?:src|href)="\/)(skid[\w-]*\.js|panel\.(?:js|css))(?:\?v=\w+)?"/g;
+const version = (file) => createHash('sha256').update(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
+for (const f of [...SOURCES, 'panel.html']) {
+  const html = fs.readFileSync(f, 'utf8');
+  const next = html.replace(VERSIONED, (_, attr, file) => `${attr}${file}?v=${version(file)}"`);
+  if (next !== html) fs.writeFileSync(f, next);
 }
 
 // --- stamp a file per discovered path ---

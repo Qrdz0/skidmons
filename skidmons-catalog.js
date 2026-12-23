@@ -57,7 +57,7 @@
     new MutationObserver(hideBaked).observe(body, { childList: true });
 
     function get(path) {
-      return fetch(path).then(function (r) {
+      return fetch(path, { cache: /^https?:/.test(path) ? 'default' : 'no-cache' }).then(function (r) {
         if (!r.ok) throw new Error('API ' + r.status);
         return r.json();
       });

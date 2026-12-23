@@ -136,7 +136,8 @@
   }
 
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  function get(path) { return fetch(path.charAt(0) === '/' || /^https?:/.test(path) ? path : '/' + path).then(function (r) { if (!r.ok) throw new Error('API ' + r.status); return r.json(); }); }
+  // The site's own files: always ask if a newer one exists, or a new page gets paired with old data
+  function get(path) { return fetch(/^https?:/.test(path) || path.charAt(0) === '/' ? path : '/' + path, { cache: /^https?:/.test(path) ? 'default' : 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('API ' + r.status); return r.json(); }); }
   function thumb(id) { return API + '/asset-thumbnail/image?assetId=' + id + '&width=150&height=150&format=png'; }
   var IMG = ' onerror="this.style.visibility=\'hidden\'"'; // hide broken thumbs
 
@@ -692,8 +693,8 @@
         '<div id="vf-out"></div>';
       var out = document.getElementById('vf-out'), byName = {}, vset = {};
       Promise.all([
-        fetch('/names.json').then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
-        fetch('/verified.json').then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
+        fetch('/names.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }),
+        fetch('/verified.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : []; }).catch(function () { return []; })
       ]).then(function (r) { byName = r[0] || {}; (r[1] || []).forEach(function (id) { vset[id] = 1; }); });
 
       function run() {

@@ -27,8 +27,8 @@
   <meta content="Skidmons, Roskid trading website" property="og:image:alt"/>
   <meta content="summary_large_image" name="twitter:card"/>
   <!-- /embed -->
-  <script src="/skid-values.js"></script>
-  <script src="/skid-search.js"></script>
+  <script src="/skid-values.js?v=d3fce140"></script>
+  <script src="/skid-search.js?v=9d9d9582"></script>
   <title>
    skidmons | Roskid Trading Website
   </title>
@@ -9725,7 +9725,7 @@ if(w>1474&&true){
         if(x&&x.assetId!=null&&!(x.assetId in seen)){seen[x.assetId]=1;out.push({id:x.assetId,name:x.name,rap:x.recentAveragePrice});}});});
         return out.sort(function(a,b){return (b.rap||0)-(a.rap||0);}); }); }
   function loadItems(){ var g=document.getElementById('skid_home_items'); if(!g)return;
-    skidValues().then(function(v){ VALUES=v[0]; TAGS=v[1]; return fetch('/items.json'); })
+    skidValues().then(function(v){ VALUES=v[0]; TAGS=v[1]; return fetch('/items.json',{cache:'no-cache'}); })
       .then(function(r){return r.json();}).then(function(items){SNAPSHOT=items;renderItems(g,items);}).catch(function(){}).then(start); // instant first paint
     function start(){
     var scanning=false;
