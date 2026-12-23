@@ -10087,11 +10087,15 @@ if(w>1474&&true){
     +"#skid_home_items .sh_rap{color:#e05658;font-size:15px;font-weight:700;margin-top:6px}"
     +"#skid_home_items .sh_rap:before{content:\"R$ \";font-weight:400;opacity:.7}";
   var s=document.createElement('style');s.id='skidmons-strip';s.textContent=css;document.head.appendChild(s);
-  function renderItems(g,items){ g.innerHTML=''; items.slice(0,12).forEach(function(d){
+  // Item values from the owner panel; an item without one is worth its RAP. Same rule as skid-pages.js.
+  var VALUES={},SNAPSHOT=[];
+  function worth(d){ return VALUES[d.id]==null?Number(d.rap)||0:VALUES[d.id]; }
+  function renderItems(g,items){ g.innerHTML=''; var live={}; items.forEach(function(d){live[d.id]=1;});
+    items=items.concat(SNAPSHOT.filter(function(d){return !live[d.id];})).sort(function(a,b){return worth(b)-worth(a)||(b.rap||0)-(a.rap||0);}); items.slice(0,12).forEach(function(d){
     var c=document.createElement('a');c.className='sh_card';c.href='/catalog.html?q='+encodeURIComponent(d.name||'');
     var im=document.createElement('img');im.className='sh_thumb';im.loading='lazy';im.alt='';im.src='https://www.roskid.xyz/asset-thumbnail/image?assetId='+d.id+'&width=150&height=150&format=png';im.onerror=function(){this.style.visibility='hidden';};c.appendChild(im);
     var n=document.createElement('div');n.className='sh_name';n.textContent=d.name;
-    var p=document.createElement('div');p.className='sh_rap';p.textContent=(d.rap||0).toLocaleString();
+    var p=document.createElement('div');p.className='sh_rap';p.textContent=worth(d).toLocaleString();
     c.appendChild(n);c.appendChild(p);g.appendChild(c);}); }
   // Live-build the limited list from public inventories (users 1..60), same as the catalog.
   function homeScan(){ var ids=[],i; for(i=1;i<=60;i++)ids.push(i);
@@ -10101,10 +10105,12 @@ if(w>1474&&true){
         if(x&&x.assetId!=null&&!(x.assetId in seen)){seen[x.assetId]=1;out.push({id:x.assetId,name:x.name,rap:x.recentAveragePrice});}});});
         return out.sort(function(a,b){return (b.rap||0)-(a.rap||0);}); }); }
   function loadItems(){ var g=document.getElementById('skid_home_items'); if(!g)return;
-    fetch('items.json').then(function(r){return r.json();}).then(function(items){renderItems(g,items);}).catch(function(){}); // instant first paint
+    fetch('/values.json',{cache:'no-cache'}).then(function(r){return r.ok?r.json():{};}).catch(function(){return {};}).then(function(v){ VALUES=v||{}; return fetch('/items.json'); })
+      .then(function(r){return r.json();}).then(function(items){SNAPSHOT=items;renderItems(g,items);}).catch(function(){}).then(start); // instant first paint
+    function start(){
     var scanning=false;
     function refresh(){ if(scanning)return;scanning=true; homeScan().then(function(items){if(items.length)renderItems(g,items);}).catch(function(){}).then(function(){scanning=false;}); }
-    refresh(); setInterval(refresh,180000); } // live data + refresh every 3 min
+    refresh(); setInterval(refresh,180000); } } // live data + refresh every 3 min
   function build(body){ if(document.getElementById('skid_home_cta'))return;
     var cta=document.createElement('div');cta.id='skid_home_cta';
     cta.innerHTML='Skidmons tracks Roskid limiteds only \u2014 no Roblox data here. '

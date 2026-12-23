@@ -10,6 +10,15 @@
   var SCAN = 60;                      // shortcut: scans users 1..SCAN; misses items/players held only by higher ids
 
   function fmt(n) { return n == null ? '\u2014' : Number(n).toLocaleString(); }
+  // Item values set in the owner panel (/panel), by asset id. An item without one is worth its RAP.
+  var VALUES = {};
+  function valueOf(id, rap) { return VALUES[id] == null ? Number(rap) || 0 : VALUES[id]; }
+  function totalValue(items) { return (items || []).reduce(function (s, i) { return s + valueOf(i.assetId, i.recentAveragePrice); }, 0); }
+  // Adds each item's value and sorts by it. Pure apart from VALUES.
+  function priced(items) {
+    return (items || []).map(function (i) { return { id: i.id, name: i.name, rap: i.rap, value: valueOf(i.id, i.rap) }; })
+      .sort(function (a, b) { return b.value - a.value || (b.rap || 0) - (a.rap || 0); });
+  }
   function totalRap(items) { return (items || []).reduce(function (s, i) { return s + (Number(i.recentAveragePrice) || 0); }, 0); }
   // "/foo/itemtable.html" -> "itemtable"; "/" -> "" . Pure -> unit-checked via ?selftest.
   function pathKey(p) { return String(p || '').replace(/\.html$/i, '').replace(/\/+$/, '').split('/').pop().toLowerCase(); }
@@ -68,9 +77,9 @@
     add('\u2713', 'Verified', '#3b82f6', 'Be verified on Roskid', s.verified);
     [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
     [[10, '#3b82f6'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
-    [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' RAP. Value matches RAP on Roskid', s.rap >= b[0]); });
+    [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' total RAP', s.rap >= b[0]); });
     [10, 25, 50, 100].forEach(function (n) { add(n + '+', 'Items', '#b87a45', 'Own ' + n + ' collectibles', s.count >= n); });
-    if (s.rarest) add('Owner', 'Rarest', '#f07178', 'Own the ' + s.rarest + ', the item with the highest RAP', s.ownsRarest);
+    if (s.rarest) add('Owner', 'Rarest', '#f07178', 'Own the ' + s.rarest + ', the most valuable item right now', s.ownsRarest);
     return out;
   }
 
@@ -98,6 +107,10 @@
     console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
     console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
     console.assert(slug('Epic Egg') === 'Epic-Egg' && slug("Red Valk's  Hood") === 'Red-Valks-Hood', 'slug');
+    VALUES = { 2: 50, 3: 0 };
+    console.assert(priced([{ id: 1, rap: 9 }, { id: 2, rap: 1 }, { id: 3, rap: 99 }]).map(function (i) { return i.id + ':' + i.value; }).join() === '2:50,1:9,3:0', 'priced override, fallback, zero');
+    console.assert(totalValue([{ assetId: 2, recentAveragePrice: 1 }, { assetId: 1, recentAveragePrice: 9 }]) === 59, 'totalValue');
+    VALUES = {};
     var ns = { ten: { id: 1 }, often: { id: 2 }, tenner: { id: 3 }, 'ten display': { id: 1 } };
     console.assert(searchNames(ns, 'TEN').map(function (p) { return p.id; }).join() === '1,3,2' && !searchNames(ns, ' ').length, 'searchNames order+dedupe+empty');
     var bs = badges({ rank: 1, total: 47, rap: 1000, count: 10 }).filter(function (b) { return b.on; }).map(function (b) { return b.label; }).join();
@@ -126,12 +139,12 @@
       .then(function (j) { (j.data || []).forEach(function (a) { avatars[a.targetId] = a.imageUrl; }); }).catch(function () {});
     var pPlayers = Promise.all(ids.map(function (id) {
       return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100')
-        .then(function (j) { var c = j.data || []; return { id: id, rap: totalRap(c), count: c.length }; }).catch(function () { return { id: id, rap: 0, count: 0 }; });
+        .then(function (j) { var c = j.data || []; return { id: id, rap: totalRap(c), value: totalValue(c), count: c.length }; }).catch(function () { return { id: id, rap: 0, value: 0, count: 0 }; });
     }));
     return Promise.all([pPlayers, pAv]).then(function (r) {
       return r[0].filter(function (p) { return p.rap > 0 || p.count > 0; })
         .map(function (p) { p.avatar = avatars[p.id] || ''; return p; })
-        .sort(function (a, b) { return b.rap - a.rap; });
+        .sort(function (a, b) { return b.value - a.value; });
     });
   }
 
@@ -139,8 +152,13 @@
   var ITEMS = null;
   function withItems(onData) {
     if (ITEMS) { onData(ITEMS); }
-    get('/items.json').then(function (x) { if (!ITEMS) { ITEMS = x || []; onData(ITEMS); } }).catch(function () {})
-      .then(function () { return scanItems(); }).then(function (x) { if (x && x.length) { ITEMS = x; onData(ITEMS); } }).catch(function () {});
+    get('/items.json').then(function (x) { if (!ITEMS) { ITEMS = priced(x); onData(ITEMS); } }).catch(function () {})
+      .then(function () { return scanItems(); }).then(function (x) {
+        if (!x || !x.length) return;
+        var live = {}; x.forEach(function (i) { live[i.id] = 1; });
+        ITEMS = priced(x.concat((ITEMS || []).filter(function (i) { return !live[i.id]; }))); // the snapshot covers owners past SCAN
+        onData(ITEMS);
+      }).catch(function () {});
     // shortcut: load-time refresh only (no setInterval) to avoid repeated 60-request bursts on secondary pages
   }
 
@@ -175,7 +193,7 @@
       '.id-chart-note{color:#9aa0a6;font-size:13px;margin:0}' +
       '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
       '.skid-c .b{padding:9px 10px}.skid-c .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-      '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}' +
+      '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}.skid-c .rap{color:#9aa0a6;font-size:12px}' +
       'table.skid-t{width:100%;border-collapse:collapse;font-size:14px}' +
       '.skid-t th,.skid-t td{padding:9px 12px;border-bottom:1px solid #2b2f34;text-align:left;white-space:nowrap}' +
       '.skid-t th{color:#9aa0a6;font-weight:600;cursor:pointer;user-select:none}' +
@@ -230,7 +248,7 @@
       '.dl-ctrls select{background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:6px;padding:9px 12px;font-size:14px;min-width:160px;cursor:pointer}' +
       '.dl-ctrls select:hover{border-color:#d9383a}' +
       // player lookup and profile
-      '#page_content_body:has(.pl-search,.pl-cols){flex:1 1 0;min-width:0}' + // the template shrink-wraps this box, so the badge strip would widen the page
+      '#page_content_body:has(.pl-search,.pl-cols,.bd-g){flex:1 1 0;min-width:0}' + // the template shrink-wraps this box, so the badge strip would widen the page
       '.pl-search{position:relative;max-width:1000px;margin:8px auto 14px}' +
       '#skid-main .pl-in{width:100%;height:56px;padding:0 64px 0 16px;border:0;border-radius:0;background:#e8e8e8;color:#1b1f26;font-size:18px}' +
       '.pl-in::placeholder{color:#575e6b;opacity:1}' +
@@ -263,7 +281,8 @@
       '.pl-own{display:flex;align-items:center;gap:16px;border-color:#3b82f6}.pl-own img{width:64px;height:64px;object-fit:contain;flex:none}.pl-own p{margin:4px 0 0;color:#b8c0cc;font-size:14px}' +
       '.pl-bs{display:flex;gap:12px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}' +
       '.pl-b{flex:none;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}' +
-      '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#3b82f6}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463}.pl-i small{color:#9aa3b2;font-size:12px}' +
+      '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#3b82f6}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463;margin:0}.pl-i .v{color:#60a5fa;font-weight:700;margin-top:3px}.pl-i small{color:#9aa3b2;font-size:12px}' +
+      '.bd-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}.bd-g .pl-p{margin:0}.bd-l{list-style:none;margin:0;padding:0}.bd-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid #353c48;font-size:14px}' +
       '.pl-d{width:min(560px,calc(100vw - 32px));max-height:85vh;padding:20px;border:1px solid #353c48;border-radius:8px;background:#252a33;color:#e6e9ef;overflow:auto}.pl-d::backdrop{background:rgba(10,12,15,.7)}.pl-d h2{font-size:20px;margin:0 0 12px}.pl-d h3{font-size:15px;margin:16px 0 4px}' +
       '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{width:64px;height:64px;font-size:12px}' +
       '.pl-d .pl-dh{display:flex;justify-content:space-between;align-items:start}.pl-d .pl-dh .pl-x{position:static;border-radius:4px;flex:none}.pl-d input{width:100%;height:44px;padding:0 12px;border:1px solid #353c48;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px;margin:8px 0 12px}.pl-d .err{color:#f07178;min-height:20px;margin:0 0 8px;font-size:14px}' +
@@ -289,11 +308,11 @@
     function renderGrid(title, sub, freeOnly) {
       loading(title);
       withItems(function (items) {
-        var list = freeOnly ? items.filter(function (d) { return !d.rap; }) : items;
+        var list = freeOnly ? items.filter(function (d) { return !d.value && !d.rap; }) : items;
         main.innerHTML = header(title, sub) + (list.length
           ? '<div class="skid-g">' + list.map(function (d) {
               return '<a class="skid-c" href="/item?id=' + d.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
-                '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.rap) + '</div></div></a>';
+                '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.value) + '</div><div class="rap">RAP ' + fmt(d.rap) + '</div></div></a>';
             }).join('') + '</div>'
           : '<div class="skid-box"><h2>Nothing here yet</h2><div class="skid-muted">No matching Roskid limiteds were found in the public inventories.</div></div>');
       });
@@ -301,14 +320,14 @@
 
     function renderTable(title, sub) {
       loading(title);
-      var dir = 1, key = 'rap'; // dir 1 = descending (highest RAP first)
+      var dir = 1, key = 'value'; // dir 1 = descending (highest value first)
       withItems(function (items) {
         function draw() {
           var rows = items.slice().sort(function (a, b) { var x = a[key], y = b[key]; if (key === 'name') { x = (x || '').toLowerCase(); y = (y || '').toLowerCase(); return x < y ? -dir : x > y ? dir : 0; } return ((y || 0) - (x || 0)) * dir; });
           main.innerHTML = header(title, sub) +
-            '<table class="skid-t"><thead><tr><th>#</th><th data-k="name">Item</th><th class="num" data-k="rap">RAP</th></tr></thead><tbody>' +
+            '<table class="skid-t"><thead><tr><th>#</th><th data-k="name">Item</th><th class="num" data-k="value">Value</th><th class="num" data-k="rap">RAP</th></tr></thead><tbody>' +
             rows.map(function (d, i) {
-              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
+              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + '</td><td class="num">' + fmt(d.value) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
             }).join('') + '</tbody></table>';
           main.querySelectorAll('th[data-k]').forEach(function (th) { th.onclick = function () { var k = th.dataset.k; if (k === key) dir = -dir; else { key = k; dir = 1; } draw(); }; });
         }
@@ -319,35 +338,34 @@
     // Rolimons-style player card grid: name + avatar + Rank/Value/RAP, paged 10/card.
     // Real names + RAP come from the baked /players.json (the source endpoint is CORS-blocked);
     // avatars are fetched live (that endpoint is CORS-open). Falls back to an anonymous live scan.
-    function renderLeaderboard(title, sub, limit) {
+    function renderLeaderboard(title, sub) {
       loading(title);
       function show(players) {
         if (!players || !players.length) { main.innerHTML = header(title, sub) + '<div class="skid-box"><h2>No players found</h2><div class="skid-muted">Couldn\u2019t load the Roskid leaderboard right now.</div></div>'; return; }
-        if (limit) players = players.slice(0, limit);
-        var per = 10, page = 1, pages = limit ? 1 : Math.max(1, Math.ceil(players.length / per));
+        var per = 10, page = 1, pages = Math.max(1, Math.ceil(players.length / per));
 
         function card(p, rank) {
           return '<a class="lb-c" href="/player?id=' + p.id + '">' +
             '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<span class="vb">\u2713</span>' : '') + '</div>' +
             '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(p.avatar || '') + '"' + IMG + '></div>' +
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + rank + '</b></div>' +
-            '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.rap) + '</b></div>' +
+            '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.value == null ? p.rap : p.value) + '</b></div>' +
             '<div class="lb-row"><span>RAP</span><b class="r">R$ ' + fmt(p.rap) + '</b></div></div></a>';
         }
         function draw() {
-          var start = (page - 1) * per, slice = limit ? players : players.slice(start, start + per);
-          var pager = (limit || pages <= 1) ? '' : '<div class="lb-pg"><button data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>\u25C0</button>' +
+          var start = (page - 1) * per, slice = players.slice(start, start + per);
+          var pager = pages <= 1 ? '' : '<div class="lb-pg"><button data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>\u25C0</button>' +
             pageList(page, pages).map(function (n) { return n === '...' ? '<span class="dots">\u2026</span>' : '<button data-p="' + n + '" class="' + (n === page ? 'active' : '') + '">' + n + '</button>'; }).join('') +
             '<button data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>\u25B6</button></div>';
           main.innerHTML = header(title, sub) + pager +
-            '<div class="lb-g">' + slice.map(function (p, i) { return card(p, limit ? i + 1 : start + i + 1); }).join('') + '</div>' +
-            '<p class="sub" style="margin-top:16px">Value mirrors RAP \u2014 Roskid has no separate value metric. Ranked from public Roskid inventories.</p>';
+            '<div class="lb-g">' + slice.map(function (p, i) { return card(p, start + i + 1); }).join('') + '</div>' +
+            '<p class="sub" style="margin-top:16px">Value is set by Skidmons. Items without a set value count at their RAP. Ranked once a day from public Roskid inventories.</p>';
           main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); window.scrollTo(0, 0); } }; });
         }
         draw(); // avatars are baked into players.json (full-body); no live fetch needed
       }
       get('/players.json').then(function (p) { show(p || []); })
-        .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
+        .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, value: p.value, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
     }
 
     // ---- player lookup and profile ----
@@ -420,6 +438,30 @@
       }).catch(function () { status.textContent = 'Couldn\u2019t load the player list. Refresh to try again'; });
     }
 
+    // Same list the profiles use, so this page can't drift from what players actually earn.
+    var BADGE_HELP = {
+      Verified: ['Verified', 'Get the blue check on your Roskid account. Roskid decides who gets one.'],
+      Rank: ['Rank', 'Climb the leaderboard. Your rank comes from the total value of everything you own, so trade up or collect more valuable items.'],
+      Top: ['Top players', 'Same climb as Rank, measured against everyone on the leaderboard.'],
+      RAP: ['RAP', 'RAP is an item\u2019s recent average price. Yours adds up every collectible you own, copies included.'],
+      Items: ['Collector', 'Own more collectibles. Every copy counts, even ones with no RAP.'],
+      Rarest: ['Owner', 'Own the most valuable item on Skidmons. If another item overtakes it, the badge moves to that item\u2019s owners.']
+    };
+    function renderBadges() {
+      loading('Skidmons Badges');
+      get('/items.json').catch(function () { return []; }).then(function (items) {
+        var top = priced(items)[0], all = badges({ rarest: top && top.name }), groups = {};
+        all.forEach(function (b) { (groups[b.kind] = groups[b.kind] || []).push(b); });
+        main.innerHTML = header('Skidmons Badges', all.length + ' badges. They show up on your profile on their own once you qualify, and your Roskid inventory has to be public.') +
+          '<p style="margin:0 0 20px"><a class="pl-btn" href="/players">Find your profile</a></p>' +
+          '<div class="bd-g">' + Object.keys(groups).map(function (k) {
+            return '<section class="pl-p"><h2>' + BADGE_HELP[k][0] + '</h2><p class="skid-muted" style="margin:4px 0 8px">' + BADGE_HELP[k][1] + '</p><ul class="bd-l">' +
+              groups[k].map(function (b) { return '<li>' + pill(b, true) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul></section>';
+          }).join('') + '</div>';
+      });
+    }
+    function pill(b, on) { return '<div class="pl-b' + (on ? '' : ' off') + '" style="--c:' + b.color + '" title="' + esc(b.need) + '">' + esc(b.label) + '<small>' + esc(b.kind) + '</small></div>'; }
+
     // Every collectible a player owns, 100 per page.
     function allCollectibles(id, cursor, got) {
       return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100&cursor=' + encodeURIComponent(cursor || '')).then(function (j) {
@@ -447,10 +489,10 @@
         }
         if (failed && !hidden) throw r[0];
         who = who || { n: baked.name || 'User ' + id };
-        var name = who.n, rap = hidden ? baked.rap || 0 : totalRap(coll), others = ranked.filter(function (p) { return String(p.id) !== String(id); });
-        var rank = rap > 0 ? others.filter(function (p) { return p.rap > rap; }).length + 1 : null;
+        var name = who.n, rap = hidden ? baked.rap || 0 : totalRap(coll), value = hidden ? baked.value || rap : totalValue(coll), others = ranked.filter(function (p) { return String(p.id) !== String(id); });
+        var rank = value > 0 ? others.filter(function (p) { return (p.value == null ? p.rap : p.value) > value; }).length + 1 : null;
         var verified = who.v || baked.verified;
-        var rarest = r[4].slice().sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); })[0];
+        var rarest = priced(r[4])[0];
         var owns = !!rarest && coll.some(function (c) { return String(c.assetId) === String(rarest.id); });
         var face = baked.avatar || (((r[5].data || [])[0]) || {}).imageUrl;
         var seen = who.seen ? new Date(who.seen + 'T00:00:00Z') : null;
@@ -462,47 +504,46 @@
         var byAsset = {}, items = [];
         coll.forEach(function (c) {
           var g = byAsset[c.assetId];
-          if (!g) { g = byAsset[c.assetId] = { id: c.assetId, name: c.name, rap: c.recentAveragePrice, n: 0, serials: [] }; items.push(g); }
+          if (!g) { g = byAsset[c.assetId] = { id: c.assetId, name: c.name, rap: c.recentAveragePrice, value: valueOf(c.assetId, c.recentAveragePrice), n: 0, serials: [] }; items.push(g); }
           g.n++;
           if (c.serialNumber) g.serials.push(c.serialNumber);
         });
-        items.sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); });
+        items.sort(function (a, b) { return b.value - a.value; });
 
         function tile(label, value, small) { return '<div><dt>' + label + '</dt><dd' + (small ? ' class="small"' : '') + '>' + value + '</dd></div>'; }
-        function pill(b) { return '<div class="pl-b' + (b.on ? '' : ' off') + '" style="--c:' + b.color + '" title="' + esc(b.need) + '">' + esc(b.label) + '<small>' + esc(b.kind) + '</small></div>'; }
-        var worth = hidden && !rap ? 'Private' : fmt(rap);
+        var worth = function (n) { return hidden && !n ? 'Private' : fmt(n); };
         document.title = name + ' | skidmons';
         main.innerHTML =
           '<div class="pl-top"><div><h1>' + esc(name) + tick(verified) + '</h1><p class="sub">Skidmons Player Profile' + (who.u && who.u !== name ? ' \u00b7 @' + esc(who.u) : '') + '</p></div>' +
           '<div class="pl-acts"><a class="pl-btn" href="/trades">Trade Ads</a><button class="pl-btn" data-open="history">History</button></div></div>' +
           '<div class="pl-cols"><section class="pl-p" aria-label="Player card"><div class="pl-box">' + (face ? '<img alt="' + esc(name) + '\u2019s avatar" src="' + esc(face) + '"' + IMG + '>' : NO_AVATAR) + '</div><dl class="pl-t">' +
-          tile('Value', worth) + tile('Rank', rank ? '#' + rank : 'Unranked') + tile('RAP', worth) +
+          tile('Value', worth(value)) + tile('Rank', rank ? '#' + rank : 'Unranked') + tile('RAP', worth(rap)) +
           tile('Status', !seen ? 'Unknown' : Date.now() - seen < 3 * 864e5 ? 'Active' : 'Away') +
           tile('Collectibles', hidden ? 'Private' : fmt(coll.length)) + tile('Previous Names', who.prev ? esc(who.prev.join(', ')) : 'None', true) + '</dl></section>' +
           '<section class="pl-p" aria-label="History graph" id="pl-graph"></section></div>' +
           '<section class="pl-p pl-bar" aria-label="Activity"><dl><div><dt>Last Seen Online</dt><dd>' + (seen ? utcDay(seen) : '-') + '</dd></div><div><dt>Location/Server</dt><dd>-</dd></div><div><dt>Trade Ads Created</dt><dd>-</dd></div></dl>' +
           '<div class="pl-acts"><a class="pl-btn" href="' + API + '/users/' + id + '/profile" target="_blank" rel="noopener">View on Roskid</a></div></section>' +
           (owns ? '<section class="pl-p pl-own"><img alt="" src="' + thumb(rarest.id) + '"' + IMG + '><div><h2>' + esc(rarest.name) + ' Owner</h2><p>This player currently owns the ' + esc(rarest.name) + '! Look for the ' + esc(rarest.name) + ' icon in their collectibles below.</p></div></section>' : '') +
-          '<section class="pl-p"><div class="pl-gh"><h2>Badges</h2><button class="pl-btn" data-open="badges">Badges</button></div><div class="pl-bs">' + (all.filter(function (b) { return b.on; }).map(pill).join('') || '<p class="skid-muted" style="margin:0">No badges yet</p>') + '</div></section>' +
+          '<section class="pl-p"><div class="pl-gh"><h2>Badges</h2><button class="pl-btn" data-open="badges">Badges</button></div><div class="pl-bs">' + (all.filter(function (b) { return b.on; }).map(function (b) { return pill(b, true); }).join('') || '<p class="skid-muted" style="margin:0">No badges yet</p>') + '</div></section>' +
           '<h2 style="font-size:18px;color:#fff;margin:24px 0 12px">Collectibles' + (hidden ? '' : ', ' + fmt(coll.length)) + '</h2>' +
           (items.length ? '<div class="skid-g">' + items.map(function (i) {
             var serials = i.serials.sort(function (a, b) { return a - b; }), more = serials.length > 3 ? ' and ' + (serials.length - 3) + ' more' : '';
             return '<a class="skid-c pl-i" href="/item?id=' + i.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(i.id) + '"' + IMG + '><div class="b"><div class="n" title="' + esc(i.name) + '">' + esc(i.name || i.id) + '</div>' +
-              '<div class="p">R$ ' + fmt(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
+              '<div class="v">Value ' + fmt(i.value) + '</div><div class="p">RAP ' + fmt(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
           }).join('') + '</div>' : '<p class="skid-muted">' + (hidden ? 'This player keeps their inventory private on Roskid' : 'No collectibles yet') + '</p>') +
-          '<p class="sub" style="margin-top:20px">Value matches RAP because Roskid has no separate value. Last seen, names and the graph update once a day.</p>';
+          '<p class="sub" style="margin-top:20px">Value is set by Skidmons. Items without a set value count at their RAP. Last seen, names and the graph update once a day.</p>';
 
         main.querySelector('[data-open=badges]').onclick = function () {
           var list = function (on) { return all.filter(function (b) { return b.on === on; }); };
-          var part = function (title, l) { return '<h3>' + title + ', ' + l.length + '</h3><ul>' + l.map(function (b) { return '<li>' + pill(b) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul>'; };
+          var part = function (title, l) { return '<h3>' + title + ', ' + l.length + '</h3><ul>' + l.map(function (b) { return '<li>' + pill(b, b.on) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul>'; };
           dialog('Badges', part('Earned', list(true)) + part('Locked', list(false)));
         };
         main.querySelector('[data-open=history]').onclick = function () {
-          dialog(name + '\u2019s history', rows.length ? '<table class="skid-t"><thead><tr><th>Day</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' + rows.slice().reverse().map(function (h) {
-            return '<tr><td>' + utcDay(new Date(h[0] + 'T00:00:00Z')) + '</td><td class="num">' + fmt(h[1]) + '</td><td class="num">' + fmt(h[2]) + '</td></tr>';
+          dialog(name + '\u2019s history', rows.length ? '<table class="skid-t"><thead><tr><th>Day</th><th class="num">Value</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' + rows.slice().reverse().map(function (h) {
+            return '<tr><td>' + utcDay(new Date(h[0] + 'T00:00:00Z')) + '</td><td class="num">' + fmt(h[3] == null ? h[1] : h[3]) + '</td><td class="num">' + fmt(h[1]) + '</td><td class="num">' + fmt(h[2]) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="skid-muted">No history yet</p>');
         };
-        drawHistory(document.getElementById('pl-graph'), rows, { value: rap, rap: rap, collectibles: hidden ? null : coll.length }, hidden);
+        drawHistory(document.getElementById('pl-graph'), rows, { value: value, rap: rap, collectibles: hidden ? null : coll.length }, hidden);
       }).catch(function () {
         main.innerHTML = header('Couldn\u2019t load this player', '') + '<div class="skid-box"><p class="skid-muted">Roskid did not answer. Refresh to try again.</p></div>';
       });
@@ -514,9 +555,9 @@
       if (!rows.length) { empty(hidden ? 'No history. This player\u2019s inventory is private' : 'No history yet. It starts once this player owns a collectible with RAP'); return; }
       import('/game/public/chart.js').then(function (m) {
         var now = Date.now();
-        var points = rows.map(function (h) { return { t: Math.min(new Date(h[0] + 'T00:00:00').getTime(), now - 1), value: h[1], rap: h[1], collectibles: h[2] }; });
+        var points = rows.map(function (h) { return { t: Math.min(new Date(h[0] + 'T00:00:00').getTime(), now - 1), value: h[3] == null ? h[1] : h[3], rap: h[1], collectibles: h[2] }; });
         points.push({ t: now, value: live.value, rap: live.rap, collectibles: live.collectibles });
-        var chart = m.historyChart(points, { left: 'R$', right: 'Items', overlap: true });
+        var chart = m.historyChart(points, { left: 'R$', right: 'Items', overlap: points.some(function (p) { return p.value === p.rap; }) });
         var DAYS = { '1w': 7, '1m': 30, '3m': 91, All: 0 }, d = function (t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
         box.innerHTML = '<div class="pl-gh"><div class="pl-ranges" role="group" aria-label="Range">' + Object.keys(DAYS).map(function (k) { return '<button data-r="' + k + '">' + k + '</button>'; }).join('') + '</div><span class="pl-when"></span></div>';
         box.append(chart.plot, chart.legend);
@@ -532,7 +573,7 @@
     }
 
     function renderTradeCalc() {
-      main.innerHTML = header('Trade Calculator', 'Add Roskid limiteds to each side and compare total RAP.') +
+      main.innerHTML = header('Trade Calculator', 'Add Roskid limiteds to each side and compare total value.') +
         '<div class="skid-bar"><input class="skid-in" id="tc-q" list="tc-items" placeholder="Type an item name\u2026"><button class="skid-btn" data-side="L">Add to yours</button><button class="skid-btn" data-side="R" style="background:#555">Add to theirs</button></div>' +
         '<datalist id="tc-items"></datalist>' +
         '<div class="tc-wrap"><div class="tc-side"><h3>Your items \u2014 <span class="tc-tot" id="tc-tL">0</span></h3><ul class="tc-list" id="tc-L"></ul></div>' +
@@ -544,15 +585,15 @@
         var byName = {}; items.forEach(function (d) { byName[(d.name || '').toLowerCase()] = d; });
         function redraw() {
           ['L', 'R'].forEach(function (s) {
-            var tot = sides[s].reduce(function (a, d) { return a + (d.rap || 0); }, 0);
+            var tot = sides[s].reduce(function (a, d) { return a + d.value; }, 0);
             document.getElementById('tc-t' + s).textContent = fmt(tot);
             document.getElementById('tc-' + s).innerHTML = sides[s].map(function (d, i) {
-              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.rap) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
+              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.value) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
             }).join('');
           });
-          var dl = sides.L.reduce(function (a, d) { return a + (d.rap || 0); }, 0), dr = sides.R.reduce(function (a, d) { return a + (d.rap || 0); }, 0);
+          var dl = sides.L.reduce(function (a, d) { return a + d.value; }, 0), dr = sides.R.reduce(function (a, d) { return a + d.value; }, 0);
           var diff = dl - dr;
-          document.getElementById('tc-diff').innerHTML = diff === 0 ? 'Even trade' : (diff > 0 ? 'You give <span style="color:#e05658">' + fmt(diff) + '</span> more RAP' : 'You gain <span style="color:#4caf50">' + fmt(-diff) + '</span> more RAP');
+          document.getElementById('tc-diff').innerHTML = diff === 0 ? 'Even trade' : (diff > 0 ? 'You give <span style="color:#e05658">' + fmt(diff) + '</span> more value' : 'You gain <span style="color:#4caf50">' + fmt(-diff) + '</span> more value');
         }
         main.querySelectorAll('button[data-side]').forEach(function (b) { b.onclick = function () { var d = byName[(document.getElementById('tc-q').value || '').toLowerCase()]; if (d) { sides[b.dataset.side].push(d); redraw(); } }; });
         main.addEventListener('click', function (e) { var r = e.target.closest('.rm'); if (r) { sides[r.dataset.s].splice(+r.dataset.i, 1); redraw(); } });
@@ -595,6 +636,7 @@
           '<a class="roskid-link" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></h1>' +
           '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
           '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
+          tile(valueOf(id, item ? item.rap : rd.recentAveragePrice), 'Value') +
           tile(item ? item.rap : rd.recentAveragePrice, 'RAP') +
           tile(best, 'Best Price') +
           tile(rd.numberRemaining, 'Remaining') +
@@ -690,22 +732,23 @@
     }
 
     function staticPage(title, html) { main.innerHTML = header(title, '') + '<div class="skid-muted">' + html + '</div>'; }
-    function placeholder(title) {
+    function placeholder(title, text) {
       main.innerHTML = header(title, '') +
         '<div class="skid-box"><h2>' + esc(title) + ' is coming soon</h2>' +
-        '<div class="skid-muted" style="max-width:520px;margin:0 auto">This section needs data Roskid doesn\u2019t expose to the public yet (it\u2019s login-gated or site-computed). It\u2019ll light up once that data is available.</div></div>';
+        '<div class="skid-muted" style="max-width:520px;margin:0 auto">' + (text || 'This section needs data Roskid doesn\u2019t expose to the public yet (it\u2019s login-gated or site-computed). It\u2019ll light up once that data is available.') + '</div></div>';
     }
     function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
 
     var DISCLAIM = '<p style="margin-top:16px;font-size:12px;color:#6b7075">Skidmons is a fan-made value tracker for the Roskid community and is not affiliated with Roskid, Rolimons, or Roblox Corporation.</p>';
     var REAL = {
-      'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by RAP.'); },
+      'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by value or RAP.'); },
       'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.', false); },
-      'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds currently showing no RAP.', true); },
+      'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds with no value or RAP yet.', true); },
       'players': renderLookup,
       'player': function () { renderPlayer(new URLSearchParams(location.search).get('id')); },
-      'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.', 0); },
-      'halloffame': function () { renderLeaderboard('Hall of Fame', 'The highest-value Roskid players.', 10); },
+      'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.'); },
+      'halloffame': function () { placeholder('Hall of Fame', 'The Hall of Fame is being built. Check back soon.'); },
+      'rolibadges': renderBadges,
       'tradecalculator': renderTradeCalc,
       'deals': renderDeals,
       'verify': renderVerify,
@@ -714,11 +757,11 @@
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
       'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.', false); },
-      'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items currently showing no RAP.', true); }
+      'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items with no value or RAP yet.', true); }
     };
     var PLACEHOLDER = {
       trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
-      marketactivity: 'Market Activity', leaks: 'Leaks', rolibadges: 'Skidbadges', staff: 'Staff', games: 'Games',
+      marketactivity: 'Market Activity', leaks: 'Leaks', staff: 'Staff', games: 'Games',
       gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
       groups: 'Groups', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
       // catalog/marketplace subcategories with no public Roskid data
@@ -727,15 +770,19 @@
       'new-ugc-emotes': 'New UGC Emotes', 'new-ugc-makeup': 'New UGC Makeup', 'deleted-ugc': 'Deleted UGC', deleted: 'Deleted Items'
     };
 
-    var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
-    var k = pathKey(location.pathname);
-    var mPlayer = location.pathname.match(/\/player\/(\d+)\/?$/i);
-    if (mItem) renderItemDetail(mItem[1]);
-    else if (mPlayer) renderPlayer(mPlayer[1]);
-    else if (k === 'item') renderItemDetail(new URLSearchParams(location.search).get('id'));
-    else if (REAL[k]) REAL[k]();
-    else if (PLACEHOLDER[k]) placeholder(PLACEHOLDER[k]);
-    else notFound();
+    // Values first, so nothing flashes RAP and then changes. no-cache = always ask if a newer file exists.
+    fetch('/values.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (v) {
+      VALUES = v || {};
+      var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
+      var k = pathKey(location.pathname);
+      var mPlayer = location.pathname.match(/\/player\/(\d+)\/?$/i);
+      if (mItem) renderItemDetail(mItem[1]);
+      else if (mPlayer) renderPlayer(mPlayer[1]);
+      else if (k === 'item') renderItemDetail(new URLSearchParams(location.search).get('id'));
+      else if (REAL[k]) REAL[k]();
+      else if (PLACEHOLDER[k]) placeholder(PLACEHOLDER[k]);
+      else notFound();
+    });
 
     // rebrand any remaining baked "Roblox" text to "Roskid" (same walker as the live pages)
     function rebrand(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, hits = []; while (n = w.nextNode()) { var p = n.parentNode; if (p && (p.tagName === 'SCRIPT' || p.tagName === 'STYLE')) continue; if (/roblox/i.test(n.nodeValue)) hits.push(n); } hits.forEach(function (t) { t.nodeValue = t.nodeValue.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }); if (/roblox/i.test(document.title)) document.title = document.title.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }

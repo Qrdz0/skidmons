@@ -62,7 +62,12 @@
       });
     }
 
-    var ALL = [];
+    var ALL = [], VALUES = {};
+    // Item values from the owner panel; an item without one is worth its RAP. Same rule as skid-pages.js.
+    function priced(items) {
+      return (items || []).map(function (i) { return { id: i.id, name: i.name, rap: i.rap, value: VALUES[i.id] == null ? Number(i.rap) || 0 : VALUES[i.id] }; })
+        .sort(function (a, b) { return b.value - a.value || (b.rap || 0) - (a.rap || 0); });
+    }
     var SCAN = 60;                  // shortcut: scans users 1..SCAN; misses items held only by higher ids
     var REFRESH_MS = 3 * 60 * 1000; // live re-scan interval (within the 1–5 min target)
 
@@ -92,8 +97,8 @@
           '<img class="thumb" loading="lazy" alt="" src="' + API + '/asset-thumbnail/image?assetId=' + d.id + '&width=150&height=150&format=png" onerror="this.style.visibility=\'hidden\'">' +
           '<div class="b">' +
           '<div class="n" title="' + (d.name || '') + '">' + (d.name || d.id) + '</div>' +
-          '<div class="p">' + fmt(d.rap) + '</div>' +
-          '<div class="rap" id="rap-' + d.id + '">tap for stock</div></div></div>';
+          '<div class="p">' + fmt(d.value) + '</div>' +
+          '<div class="rap">RAP ' + fmt(d.rap) + '</div></div></div>';
       }).join('') + '</div>';
     }
 
@@ -106,15 +111,21 @@
     var scanning = false;
     function refresh() {
       if (scanning) return; scanning = true;
-      scanItems().then(function (items) { if (items.length) { ALL = items; apply(); } })
+      scanItems().then(function (items) { 
+        if (!items.length) return;
+        var live = {}; items.forEach(function (i) { live[i.id] = 1; });
+        ALL = priced(items.concat(ALL.filter(function (i) { return !live[i.id]; }))); // the snapshot covers owners past SCAN
+        apply();
+      })
         .catch(function () {}).then(function () { scanning = false; });
     }
 
     function load() {
       box.value = new URLSearchParams(location.search).get('q') || '';
       res.innerHTML = '<div class="skid-muted">Loading Roskid limiteds\u2026</div>';
-      get('items.json')                                      // instant first paint from the snapshot
-        .then(function (items) { ALL = items || []; apply(); })
+      fetch('/values.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
+        .then(function (v) { VALUES = v || {}; return get('/items.json'); }) // instant first paint from the snapshot
+        .then(function (items) { ALL = priced(items); apply(); })
         .catch(function () {})
         .then(function () { refresh(); setInterval(refresh, REFRESH_MS); }); // live data + keep refreshing
     }

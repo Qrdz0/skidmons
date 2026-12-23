@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.roskid.xyz; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Value Panel | skidmons</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/panel.css">
+  <script type="module" src="/panel.js"></script>
+</head>
+<body>
+  <header><a href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a><span>Value Panel</span></header>
+  <main>
+    <h1>Item values</h1>
+    <form id="login" class="card">
+      <h2>Unlock with your GitHub key</h2>
+      <p>Only someone who can edit the Skidmons repository can change values, so the panel uses a GitHub key instead of a password.</p>
+      <ol>
+        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+values&amp;target_name=Qrdz0&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a></li>
+        <li>Under Repository access, pick Only select repositories, then <strong>skidmons</strong></li>
+        <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
+        <li>Generate it, then paste it here</li>
+      </ol>
+      <label for="key">GitHub key</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" required>
+      <p class="error" id="login-error" role="alert"></p>
+      <button>Unlock</button>
+      <p class="note">The key goes only to GitHub. It is never saved, so you paste it again next time. Do not share it with anyone.</p>
+    </form>
+    <section id="editor" hidden>
+      <p class="note">Leave a value empty to use the item's RAP. Values count on profiles, the leaderboard, the catalog, the item table and the trade calculator.</p>
+      <input id="search" type="search" placeholder="Search items" aria-label="Search items">
+      <p id="count" class="note" role="status"></p>
+      <ul id="items"></ul>
+      <div class="bar"><span id="status" role="status">No changes</span><button type="button" id="undo" class="quiet" disabled>Undo all</button><button type="button" id="save" disabled>Save values</button></div>
+    </section>
+  </main>
+</body>
+</html>

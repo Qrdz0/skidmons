@@ -6,12 +6,16 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 ## Pages
 - `index.html` — home, with the top limiteds.
 - `catalog.html` — all Roskid limiteds (from `items.json`); click a card for live stock/sales.
-- `player.html` — look up a Roskid user by numeric ID (RAP, collectibles, friends/followers).
+- `players.html` — player search. `player.html?id=` — a player's profile.
+- `rolibadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
+- `panel.html` — owner panel for item values. Saving commits `values.json` with a GitHub key that has
+  Contents read and write on this repo, so GitHub decides who can change values.
 
 ## Data
-`items.json` is a snapshot of the limited-item list, built from public user inventories because
-Roskid's catalog search is login-gated. The **Refresh items.json** GitHub Action rebuilds it daily
-(`build-items.mjs`); run it by hand with `node build-items.mjs` (Node 18+).
+`values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.
+Everything else (`items.json`, `players.json`, `names.json`, `history.json`, `verified.json`) is written by
+`node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily and after every
+values save.
 
 ## Local preview
 Any static server works, e.g. `npx serve`. `server.js` is an optional local dev server (also

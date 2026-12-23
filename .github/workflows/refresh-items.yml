@@ -1,11 +1,18 @@
-name: Refresh items.json
+name: Refresh site data
 on:
   schedule:
     - cron: '0 6 * * *'   # daily 06:00 UTC
   workflow_dispatch: {}
+  push:                   # the owner panel saved new values: recount ranks and totals
+    branches: [main]
+    paths: [values.json]
+concurrency:              # two saves in a row: only the newest needs to finish
+  group: refresh-data
+  cancel-in-progress: true
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -13,13 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node build-items.mjs
       - run: node build-players.mjs
       - name: Commit if changed
         run: |
           if ! git diff --quiet items.json players.json names.json verified.json history.json; then
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
-            git commit -am "chore: refresh items.json + players.json + names.json + verified.json + history.json"
+            git commit -am "chore: refresh site data"
+            git pull --rebase   # values may have been saved while this ran
             git push
           fi

@@ -1,6 +1,7 @@
-// Rebuilds players.json: the Roskid player leaderboard (name + RAP + verified badge),
-// since the user endpoint that carries names/inventoryRap sends no CORS header (unreachable
-// from the browser). Baked here (Node, no CORS) and read live by the Leaderboard page.
+// Rebuilds the site's data files from Roskid: items.json (every limited found in a public inventory),
+// players.json (leaderboard), names.json (search and profile details), history.json and verified.json.
+// Item values come from values.json, which only the owner panel (/panel) writes. The user endpoints send
+// no CORS header, so the browser reads these files instead.
 // No deps (Node 18+ global fetch). Run: node build-players.mjs
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import assert from 'node:assert';
@@ -25,22 +26,6 @@ assert.strictEqual(phraseFor(16), 'tree rain snow wolf red');
 assert.ok(norm('My bio!  TREE  RAIN snow wolf  RED  <3').includes(phraseFor(16)));
 assert.ok(!norm('just a normal description').includes(phraseFor(16)));
 
-// pure: keep ranked players (rap>0, not banned), sort by RAP desc.
-function rank(users) {
-  return users
-    .filter((u) => u && !u.isBanned && Number(u.rap) > 0)
-    .sort((a, b) => b.rap - a.rap);
-}
-
-// self-check: drops rap<=0 and banned, sorts desc
-assert.deepStrictEqual(
-  rank([
-    { id: 1, name: 'a', rap: 50 }, { id: 2, name: 'b', rap: 0 },
-    { id: 3, name: 'c', rap: 200 }, { id: 4, name: 'd', rap: 999, isBanned: true },
-  ]).map((u) => u.id),
-  [3, 1]
-);
-
 // JSON from Roskid, or null. Backs off when rate limited, so a busy moment does not drop players for a day.
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 async function api(path, body) {
@@ -56,6 +41,38 @@ async function api(path, body) {
   }
   console.warn('gave up on', path.split('?')[0]);
   return null;
+}
+
+// { assetId: value } set by the owner. Hand edits are possible, so reject anything that would break totals.
+const VALUES = JSON.parse(readFileSync('values.json', 'utf8'));
+for (const [id, v] of Object.entries(VALUES)) assert.ok(/^\d+$/.test(id) && Number.isSafeInteger(v) && v >= 0, `values.json: bad value for item ${id}`);
+const valueOf = (item) => VALUES[item.assetId] ?? (Number(item.recentAveragePrice) || 0);
+
+// pure: keep players worth something, not banned, sort by value then RAP.
+function rank(users) {
+  return users
+    .filter((u) => u && !u.isBanned && (u.value > 0 || u.rap > 0))
+    .sort((a, b) => b.value - a.value || b.rap - a.rap);
+}
+assert.deepStrictEqual(
+  rank([
+    { id: 1, value: 50, rap: 50 }, { id: 2, value: 0, rap: 0 }, { id: 5, value: 300, rap: 0 },
+    { id: 3, value: 200, rap: 9 }, { id: 4, value: 999, rap: 999, isBanned: true },
+  ]).map((u) => u.id),
+  [5, 3, 1]
+);
+
+// Every collectible a player owns, or null when their inventory is private.
+async function inventory(id) {
+  const out = [];
+  let cursor = '';
+  do {
+    const page = await api(`/v1/users/${id}/assets/collectibles?sortOrder=Asc&limit=100&cursor=${encodeURIComponent(cursor)}`);
+    if (!page) return null;
+    out.push(...(page.data || []));
+    cursor = page.nextPageCursor || '';
+  } while (cursor && out.length < 5000);
+  return out;
 }
 
 async function fetchUser(id) {
@@ -81,8 +98,16 @@ for (let i = 0; i < known.length; i += CHUNK) {
   await Promise.all(known.slice(i, i + CHUNK).map(async (u) => {
     const old = ((await api(`/apisite/users/v1/users/${u.id}/username-history?limit=50`))?.data || []).map((x) => String(x.name || '').trim());
     u.previous = [...new Set(old)].filter((n) => n && n !== u.username);
+    u.items = await inventory(u.id);
+    u.value = u.items ? u.items.reduce((sum, i) => sum + valueOf(i), 0) : u.rap;
   }));
 }
+
+// items.json: every limited anyone publicly owns, highest RAP first.
+const items = new Map();
+for (const u of known) for (const i of u.items || []) if (!items.has(i.assetId)) items.set(i.assetId, { id: i.assetId, name: i.name, rap: i.recentAveragePrice });
+assert.ok(items.size > 0, 'no items found, keeping yesterday\'s files');
+writeFileSync('items.json', JSON.stringify([...items.values()].sort((a, b) => (b.rap || 0) - (a.rap || 0))));
 
 // name/displayName -> id (lowercased) for the player search box, all scanned non-banned users,
 // not just ranked ones. The username->id endpoint is CORS-blocked, so the browser reads this instead.
@@ -119,31 +144,19 @@ for (let i = 0; i < rIds.length; i += 100) {
   for (const a of found?.data || []) if (a.imageUrl) avatars[a.targetId] = a.imageUrl; // a missing one stays blank on the card
 }
 
-const players = ranked.map(({ id, name, rap, verified }) => ({ id, name, rap, verified, avatar: avatars[id] || '' }));
+const players = ranked.map(({ id, name, value, rap, verified }) => ({ id, name, value, rap, verified, avatar: avatars[id] || '' }));
 writeFileSync('players.json', JSON.stringify(players));
-// history.json: one [day, rap, collectibles] row per ranked player per day, for the profile graph.
-// shortcut: one file for everyone, grows ~0.4 MB a year at 46 players. Split per player when it gets slow.
-async function countCollectibles(id) {
-  let n = 0, cursor = '';
-  do {
-    const page = await api(`/v1/users/${id}/assets/collectibles?sortOrder=Asc&limit=100&cursor=${encodeURIComponent(cursor)}`);
-    if (!page) return null;
-    n += (page.data || []).length;
-    cursor = page.nextPageCursor || '';
-  } while (cursor && n < 5000);
-  return n;
-}
+// history.json: one [day, rap, collectibles, value] row per ranked player per day, for the profile graph.
+// Rows from before values existed have no value; the graph uses their RAP.
+// shortcut: one file for everyone, grows ~0.5 MB a year at 50 players. Split per player when it gets slow.
 // pure: replace today's row if the build already ran today, otherwise append.
 const addDay = (rows, row) => [...rows.filter((r) => r[0] !== row[0]), row];
 assert.deepStrictEqual(addDay([['2026-01-01', 1, 1], ['2026-01-02', 2, 2]], ['2026-01-02', 3, 3]), [['2026-01-01', 1, 1], ['2026-01-02', 3, 3]]);
 
 const history = existsSync('history.json') ? JSON.parse(readFileSync('history.json', 'utf8')) : {}; // a corrupt file must stop the build, not wipe the past
 const today = new Date().toISOString().slice(0, 10);
-for (let i = 0; i < ranked.length; i += CHUNK) {
-  await Promise.all(ranked.slice(i, i + CHUNK).map(async (u) => {
-    history[u.id] = addDay(history[u.id] || [], [today, u.rap, await countCollectibles(u.id)]);
-  }));
-}
+for (const u of ranked) history[u.id] = addDay(history[u.id] || [], [today, u.rap, u.items ? u.items.length : null, u.value]);
 writeFileSync('history.json', JSON.stringify(history));
+console.log(`items.json: ${items.size} items, ${Object.keys(VALUES).length} with a set value`);
 console.log(`history.json: ${Object.keys(history).length} players`);
-console.log(`players.json: ${players.length} ranked, ${Object.keys(avatars).length} avatars; names.json: ${Object.keys(names).length} name->id; verified.json: ${verified.length} verified (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.rap).join(', ')}`);
+console.log(`players.json: ${players.length} ranked, ${Object.keys(avatars).length} avatars; names.json: ${Object.keys(names).length} name->id; verified.json: ${verified.length} verified (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.value).join(', ')}`);
