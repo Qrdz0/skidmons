@@ -241,7 +241,8 @@
       '.lb-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:13px}' +
       '.lb-row span{color:#9aa0a6}.lb-row b{font-weight:700}' +
       '.lb-row b.v{color:#d64b4d}.lb-row b.r{color:#62c462}' +
-      '.gr-o{margin:-12px 0;padding:12px 0 12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
+      '.gr-c{position:relative}#skid-main .gr-c .lb-h a{color:#fff;overflow:hidden;text-overflow:ellipsis}.gr-c .lb-h a::after{content:"";position:absolute;inset:0}' +
+      '.gr-c:focus-within{border-color:#d9383a}.gr-o{position:relative;margin:-12px 0;padding:12px 0 12px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}' +
       '.lb-pg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 18px}' +
       '.lb-pg button{min-width:30px;height:30px;padding:0 7px;background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:4px;font-size:13px;cursor:pointer}' +
       '.lb-pg button:hover:not(:disabled){border-color:#d9383a}' +
@@ -384,18 +385,18 @@
         .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, value: p.value, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
     }
 
-    // The biggest groups, from /groups.json. Roskid's public data has no group pictures, so a card shows the owner.
+    // The biggest groups, from /groups.json. The whole card opens the group on Roskid; the owner's name opens their profile here.
     function renderGroups() {
       loading('Groups');
       get('/groups.json').then(function (groups) {
         main.innerHTML = header('Groups', 'The ' + groups.length + ' biggest groups on Roskid.') + '<div class="lb-g">' + groups.map(function (g, i) {
           var o = g.owner;
-          return '<div class="lb-c"><div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis" title="' + esc(g.name) + '">' + esc(g.name) + '</span></div>' +
-            '<div class="lb-av"><img alt="' + (o ? esc(o.name) : '') + '" loading="lazy" src="' + esc(o && o.avatar || '/favicon.svg') + '"' + IMG + '></div>' +
+          return '<div class="lb-c gr-c"><div class="lb-h"><a href="https://www.roskid.xyz/groups/' + Number(g.id) + '/' + (slug(g.name) || 'group') + '" target="_blank" rel="noopener" title="' + esc(g.name) + '">' + esc(g.name) + '</a></div>' +
+            '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(g.icon || '/favicon.svg') + '"' + IMG + '></div>' +
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + (i + 1) + '</b></div>' +
             '<div class="lb-row"><span>Members</span><b class="v">' + fmt(g.members) + '</b></div>' +
             '<div class="lb-row"><span>Owner</span>' + (o ? '<a class="gr-o" href="/player?id=' + Number(o.id) + '">' + esc(o.name) + '</a>' : '<b>Unknown</b>') + '</div></div></div>';
-        }).join('') + '</div><p class="sub" style="margin-top:16px">Pictures show each group\u2019s owner. Updated once a day from the groups Roskid players are in.</p>';
+        }).join('') + '</div><p class="sub" style="margin-top:16px">Click a group to open it on Roskid. Updated once a day from the groups Roskid players are in.</p>';
       }).catch(function () { main.innerHTML = header('Groups', '') + '<div class="skid-box"><h2>Could not load groups</h2><div class="skid-muted">Refresh the page to try again.</div></div>'; });
     }
 

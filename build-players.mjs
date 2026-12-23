@@ -159,7 +159,7 @@ const groups = biggestGroups(known);
 // full-body avatar thumbnails: the endpoint sends no CORS header (unreachable from the
 // browser), but the PNG it points to loads fine in an <img>, so we bake the URL per player.
 const avatars = {};
-const rIds = [...new Set([...ranked.map((u) => u.id), ...groups.flatMap((g) => g.owner ? [g.owner.id] : [])])];
+const rIds = ranked.map((u) => u.id);
 for (let i = 0; i < rIds.length; i += 100) {
   const found = await api(`/apisite/thumbnails/v1/users/avatar?userIds=${rIds.slice(i, i + 100).join(',')}&size=150x150&format=Png&isCircular=false`);
   for (const a of found?.data || []) if (a.imageUrl) avatars[a.targetId] = a.imageUrl; // a missing one stays blank on the card
@@ -167,8 +167,11 @@ for (let i = 0; i < rIds.length; i += 100) {
 
 const players = ranked.map(({ id, name, value, rap, verified }) => ({ id, name, value, rap, verified, avatar: avatars[id] || '' }));
 writeFileSync('players.json', JSON.stringify(players));
-for (const g of groups) if (g.owner) g.owner.avatar = avatars[g.owner.id] || '';
-if (groups.length) writeFileSync('groups.json', JSON.stringify(groups)); // none found means the endpoint is down: keep yesterday's
+if (groups.length) { // none found means the endpoint is down: keep yesterday's
+  const icons = await api(`/apisite/thumbnails/v1/groups/icons?groupIds=${groups.map((g) => g.id).join(',')}&size=150x150&format=Png`);
+  for (const g of groups) g.icon = icons?.data?.find((i) => i.targetId === g.id)?.imageUrl || '';
+  writeFileSync('groups.json', JSON.stringify(groups));
+}
 // history.json: one [day, rap, collectibles, value] row per ranked player per day, for the profile graph.
 // Rows from before values existed have no value; the graph uses their RAP.
 // shortcut: one file for everyone, grows ~0.5 MB a year at 50 players. Split per player when it gets slow.
