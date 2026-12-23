@@ -57,7 +57,7 @@
     <circle cx="34" cy="80" r="11" fill="#2a303b"/><circle cx="66" cy="80" r="11" fill="#2a303b"/></g><circle cx="34" cy="80" r="4" fill="#aeb8c6"/><circle cx="66" cy="80" r="4" fill="#aeb8c6"/>
     <circle cx="74" cy="29" r="5" fill="#fff"/><circle cx="76" cy="29" r="2.5" fill="#14171d"/><path d="M66 22l11 2" stroke="#14171d" stroke-width="3" stroke-linecap="round"/></symbol>
 
-  <symbol id="emblem" viewBox="-16 -16 96 96"><path d="M59.92 23.34 15.16 2v19.21l5.77-2.75 10.23 4.87-16 7.63V46.1L48.53 62 28.05 38.55l31.87-15.2Z" fill="#5b6475" fill-rule="evenodd"/></symbol>
+  <symbol id="emblem" viewBox="-16 -16 96 96"><path d="M51 17L51 2L9 22.03L9 31.03L25 38.65L10 62L58 39.11L31.31 26.39Z" fill="#5b6475" fill-rule="evenodd"/></symbol>
 
   <!-- Interface icons, one 1.5px stroke in the text colour. -->
   <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9M15 6h6v6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
