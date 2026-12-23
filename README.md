@@ -9,6 +9,7 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `players.html` — player search. `player.html?id=` — a player's profile.
 - `skidmonsbadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
 - `panel.html` — Value Team panel: item values, Rare and Projected. The owner also makes passwords, gives badges and reads the messages sent from `/feedback` there.
+  Cloudflare Turnstile guards that form: the public key is in `skid-pages.js`, the secret is the Worker secret `TURNSTILE_SECRET`.
 - `panel-server/` — the password server behind it, a Cloudflare Worker with a D1 database. It keeps only a hash of each
   password. Deploy: `npx wrangler deploy` in that folder. Lost the owner password: `node make-owner.mjs <file>` makes a new one.
   Each value, Rare or Projected change is posted to the Discord webhook in its `DISCORD_WEBHOOK` secret (`npx wrangler secret put DISCORD_WEBHOOK`). Never commit that address.

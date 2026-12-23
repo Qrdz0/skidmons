@@ -31,14 +31,27 @@ const feedback = async (db) => ({
   feedback: (await db.prepare('SELECT n, name, text, at FROM feedback ORDER BY n DESC LIMIT 100').all()).results,
   feedbackCount: await db.prepare('SELECT count(*) AS c FROM feedback').first('c'),
 });
-// The one thing anyone can write without a password: { text, name }
-// shortcut: 200 a day in all, so a determined spammer can use up the day. Add Cloudflare Turnstile if that happens
-async function takeFeedback(request, db, limiter) {
+// Asks Cloudflare Turnstile about the token the visitor's browser got. Each one works once, and only from our own feedback form.
+async function checkHuman(token, secret, verifier = 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+  if (typeof token !== 'string' || !token || token.length > 2048) throw new Refused(403, 'Finish the human check first');
+  let result;
+  try {
+    const r = await fetch(verifier, { method: 'POST', signal: AbortSignal.timeout(10_000), body: new URLSearchParams({ secret, response: token }) });
+    result = await r.json();
+  } catch { throw new Refused(503, 'The human check is not answering. Try again in a minute'); }
+  if (result.success !== true || result.action !== 'feedback' || result.hostname !== new URL(SITE).hostname) {
+    console.log('human check refused:', result['error-codes'], result.action, result.hostname);
+    throw new Refused(403, 'The human check did not pass. Try it again');
+  }
+}
+// The one thing anyone can write without a password: { text, name, human }, human being the Turnstile token. 200 a day in all
+async function takeFeedback(request, { DB: db, FEEDBACK_LIMIT: limiter, TURNSTILE_SECRET: secret, TURNSTILE_VERIFIER: verifier }) {
   if (!(Number(request.headers.get('Content-Length') ?? Infinity) <= 10_000)) throw new Refused(413, 'Keep your feedback under 1,000 characters');
-  const { text, name = '' } = await request.json().catch(() => null) ?? {};
+  const { text, name = '', human } = await request.json().catch(() => null) ?? {};
   if (typeof text !== 'string' || typeof name !== 'string' || !text.trim()) throw new Refused(400, 'Write your feedback first');
   if (text.length > 1000) throw new Refused(400, 'Keep your feedback under 1,000 characters');
   if (name.length > 40) throw new Refused(400, 'Keep the username under 40 characters');
+  await checkHuman(human, secret, verifier);
   // the address is only counted by Cloudflare's limiter, never saved
   const { success } = await limiter.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
   if (!success) throw new Refused(429, 'That is a lot of feedback at once. Wait a minute and try again');
@@ -151,13 +164,14 @@ export default {
   async scheduled({ cron, scheduledTime }, { DB: db }) {
     console.log(cron === '*/5 * * * *' ? await live.refreshGroups(db) : await live.refreshPlayers(db, Math.floor(scheduledTime / 60_000)));
   },
-  async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role, FEEDBACK_LIMIT: limiter }) {
+  async fetch(request, env) {
+    const { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role } = env;
     try {
       const path = new URL(request.url).pathname.slice(1);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       const file = path.endsWith('.json') && path.slice(0, -5);
       if (request.method === 'GET' && Object.hasOwn(read, file)) return reply(await read[file](db), 200, 'public, max-age=60');
-      if (request.method === 'POST' && path === 'feedback') return reply(await takeFeedback(request, db, limiter));
+      if (request.method === 'POST' && path === 'feedback') return reply(await takeFeedback(request, env));
       if (request.method !== 'POST' || !Object.hasOwn(actions, path)) throw new Refused(404, 'Nothing here');
       const password = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
       const me = password && await db.prepare('SELECT name, owner FROM people WHERE hash = ?').bind(await hash(password)).first();

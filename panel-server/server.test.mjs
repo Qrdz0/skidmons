@@ -1,5 +1,5 @@
 // Checks a local copy of the password server, never the live one. In this folder:
-//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev --var DISCORD_WEBHOOK:http://127.0.0.1:8799/ --var DISCORD_ROLE:123
+//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev --var DISCORD_WEBHOOK:http://127.0.0.1:8799/ --var DISCORD_ROLE:123 --var TURNSTILE_SECRET:local --var TURNSTILE_VERIFIER:http://127.0.0.1:8799/human
 //   node server.test.mjs owner.txt
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -11,10 +11,17 @@ const ask = async (password, action, body = {}, method = 'POST') => {
   const r = await fetch(SERVER + action, { method, headers: password ? { Authorization: `Bearer ${password}` } : {}, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined });
   return { status: r.status, cors: r.headers.get('access-control-allow-origin'), ...{ data: await r.json() } };
 };
-// stands in for Discord
+// stands in for Discord, and at /human for Cloudflare Turnstile
 const posts = [];
+const used = new Set();
+function turnstile(form) {
+  const token = form.get('response');
+  if (form.get('secret') !== 'local' || !/^(good|other)/.test(token) || used.has(token)) return JSON.stringify({ success: false, 'error-codes': ['invalid-input-response'] });
+  used.add(token);
+  return JSON.stringify({ success: true, 'error-codes': [], hostname: token === 'other-site' ? 'evil.test' : 'skidmons.xyz', action: token === 'other-form' ? 'login' : 'feedback' });
+}
 let discordStatus = 204;
-const discord = createServer(async (req, res) => { let text = ''; for await (const part of req) text += part; posts.push(JSON.parse(text)); res.writeHead(discordStatus).end(); }).listen(8799, '127.0.0.1');
+const discord = createServer(async (req, res) => { let text = ''; for await (const part of req) text += part; if (req.url === '/human') return res.end(turnstile(new URLSearchParams(text))); posts.push(JSON.parse(text)); res.writeHead(discordStatus).end(); }).listen(8799, '127.0.0.1');
 const refused = async (status, ...args) => assert.strictEqual((await ask(...args)).status, status, JSON.stringify(args.slice(1)));
 
 // nobody gets in without a password
@@ -90,12 +97,14 @@ await refused(400, owner, 'badge', { id: '1; DROP', on: true });
 // feedback: anyone can send it, only the owner reads or deletes it, and only a few a minute
 for (const body of [{}, { text: '  ' }, { text: 5 }, { text: 'x'.repeat(1001) }, { text: 'hi', name: 'x'.repeat(41) }, { text: 'hi', name: {} }, 'nope', 'null', '[]']) await refused(400, '', 'feedback', body);
 await refused(413, '', 'feedback', 'x'.repeat(10_001));
+for (const human of [undefined, '', 5, 'x'.repeat(2049), 'fake', 'other-site', 'other-form']) await refused(403, '', 'feedback', { text: 'spam', human });
 await refused(404, '', 'feedback.json', {}, 'GET');
 const nasty = "<img src=x onerror=alert(1)>'); DROP TABLE feedback;--";
-assert.deepStrictEqual((await ask('', 'feedback', { text: ` ${nasty} `, name: ' ten ' })).data, { sent: true });
-await refused(200, '', 'feedback', { text: 'second' });
-await refused(200, '', 'feedback', { text: 'third' });
-await refused(429, '', 'feedback', { text: 'fourth' });
+assert.deepStrictEqual((await ask('', 'feedback', { text: ` ${nasty} `, name: ' ten ', human: 'good1' })).data, { sent: true });
+await refused(403, '', 'feedback', { text: 'same check twice', human: 'good1' });
+await refused(200, '', 'feedback', { text: 'second', human: 'good2' });
+await refused(200, '', 'feedback', { text: 'third', human: 'good3' });
+await refused(429, '', 'feedback', { text: 'fourth', human: 'good4' });
 const inbox = (await ask(owner, 'login')).data;
 assert.deepStrictEqual(inbox.feedback.slice(0, 3).map((f) => [f.name, f.text]), [['', 'third'], ['', 'second'], ['ten', nasty]]);
 await refused(400, owner, 'remove-feedback', { n: '1 OR 1=1' });

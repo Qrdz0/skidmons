@@ -315,7 +315,7 @@
       '.vf-card{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:20px;margin-top:4px;max-width:620px}' +
       '.vf-card h2{margin:0 0 12px;color:#fff;font-size:19px}' +
       '.vf-card.vf-ok{border-color:#2f8f4e}.vf-card.vf-ok h2{color:#62c462}' +
-      '.fb-f label{display:block;margin:0 0 4px;font-size:14px;color:#c7ccd1}.fb-f :is(input,textarea){display:block;width:100%;margin:0 0 16px;padding:10px 12px;border:1px solid #4b5056;border-radius:6px;background:#1b1f26;color:#e6e9ef;font:inherit;font-size:16px}.fb-f textarea{min-height:160px;resize:vertical}.fb-f input{height:44px}.fb-f :is(input,textarea):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}.fb-f button:disabled{opacity:.5;cursor:default}.fb-s{margin:12px 0 0;min-height:21px;font-size:14px;color:#c7ccd1}.fb-s.err{color:#f0b429}' +
+      '.fb-f label{display:block;margin:0 0 4px;font-size:14px;color:#c7ccd1}.fb-f :is(input,textarea){display:block;width:100%;margin:0 0 16px;padding:10px 12px;border:1px solid #4b5056;border-radius:6px;background:#1b1f26;color:#e6e9ef;font:inherit;font-size:16px}.fb-f textarea{min-height:160px;resize:vertical}.fb-f input{height:44px}.fb-f :is(input,textarea):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}.fb-f button:disabled{opacity:.5;cursor:default}.fb-h{min-height:65px;margin:0 0 16px}.fb-s{margin:12px 0 0;min-height:21px;font-size:14px;color:#c7ccd1}.fb-s.err{color:#f0b429}' +
       '.vf-steps{margin:0 0 16px;padding-left:20px;color:#c7ccd1;font-size:14px;line-height:1.8}' +
       '.vf-phrase{background:#0f1113;border:1px dashed #4b5056;border-radius:8px;padding:14px 16px;font-size:18px;font-weight:700;color:#e8eaed;margin-bottom:12px;user-select:all;word-spacing:3px}';
     document.head.appendChild(style);
@@ -814,22 +814,34 @@
         '<div class="skid-box"><h2>' + esc(title) + ' is coming soon</h2>' +
         '<div class="skid-muted" style="max-width:520px;margin:0 auto">' + (text || 'This section needs data Roskid doesn\u2019t expose to the public yet (it\u2019s login-gated or site-computed). It\u2019ll light up once that data is available.') + '</div></div>';
     }
+    var HUMAN_KEY = '0x4AAAAAAG-1e7zUAo1xeM_q'; // Cloudflare Turnstile, public. The server holds the secret half
     function renderFeedback() {
       main.innerHTML = header('Feedback', 'Found a bug, a wrong value, or have an idea? Tell the owner of Skidmons.') +
         '<form class="vf-card fb-f"><label for="fb-text">Your feedback, up to 1,000 characters</label><textarea id="fb-text" maxlength="1000" required></textarea>' +
         '<label for="fb-name">Roskid username (optional)</label><input id="fb-name" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false">' +
-        '<button class="pl-btn">Send feedback</button><p class="fb-s" role="status">Only the owner can read this. Do not include passwords.</p></form>';
+        '<div class="fb-h"></div><button class="pl-btn">Send feedback</button><p class="fb-s" role="status">Only the owner can read this. Do not include passwords.</p></form>';
       var form = main.querySelector('form'), text = document.getElementById('fb-text'), button = form.querySelector('button'), status = form.querySelector('.fb-s');
       function say(message, bad) { status.textContent = message; status.classList.toggle('err', !!bad); }
+      var human, script = document.createElement('script');
+      function noCheck() { say('The human check could not load. Turn off your ad blocker for this page and reload', true); return true; }
+      window.skidHuman = function () {
+        human = turnstile.render(form.querySelector('.fb-h'), { sitekey: HUMAN_KEY, action: 'feedback', theme: 'dark', size: 'flexible', 'error-callback': noCheck });
+      };
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=skidHuman';
+      script.async = true;
+      script.onerror = noCheck;
+      document.head.append(script);
       form.addEventListener('submit', function (e) {
         e.preventDefault();
+        var token = human && turnstile.getResponse(human);
+        if (!token) { say('Finish the human check first', true); return; }
         button.disabled = true;
         say('Sending');
-        fetch(skidValues.LIVE + 'feedback', { method: 'POST', body: JSON.stringify({ text: text.value, name: document.getElementById('fb-name').value }), signal: AbortSignal.timeout(15000) })
+        fetch(skidValues.LIVE + 'feedback', { method: 'POST', body: JSON.stringify({ text: text.value, name: document.getElementById('fb-name').value, human: token }), signal: AbortSignal.timeout(15000) })
           .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw { say: d.error }; }); })
           .then(function () { text.value = ''; say('Sent. Thanks for the feedback'); })
           .catch(function (err) { say(err.say || 'Could not send it. Check your connection and try again', true); })
-          .then(function () { button.disabled = false; });
+          .then(function () { button.disabled = false; turnstile.reset(human); }); // a check works once
       });
     }
     function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
@@ -851,7 +863,7 @@
       'verify': renderVerify,
       'feedback': renderFeedback,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
-      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. Items and RAP are refreshed every 5 minutes, names and last seen once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.<br><br>Feedback is saved with the username you type, if any, and only the owner can read it. Your IP address is used only to limit spam and is not saved with it.' + DISCLAIM); },
+      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. Items and RAP are refreshed every 5 minutes, names and last seen once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.<br><br>Feedback is saved with the username you type, if any, and only the owner can read it. Your IP address is used only to limit spam and is not saved with it. The feedback form uses Cloudflare Turnstile to check that you are human.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Send them on the <a href="/feedback">feedback page</a>, or reach out through the Roskid community Discord. Replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
       'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.'); },
