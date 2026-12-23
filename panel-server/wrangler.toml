@@ -10,6 +10,12 @@ crons = ["* * * * *", "*/5 * * * *"] # players and items a fifth at a time, then
 [vars]
 DISCORD_ROLE = "1585420820560216264" # Trading Announcement Ping
 
+# feedback: 3 a minute from one address
+[[ratelimits]]
+name = "FEEDBACK_LIMIT"
+namespace_id = "1001"
+simple = { limit = 3, period = 60 }
+
 [[d1_databases]]
 binding = "DB"
 database_name = "skidmons-panel"

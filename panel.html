@@ -8,8 +8,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Value Team Panel | Skidmons</title>
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="/panel.css?v=ee5a1896">
-  <script type="module" src="/panel.js?v=9aff8c9f"></script>
+  <link rel="stylesheet" href="/panel.css?v=b6ab166d">
+  <script type="module" src="/panel.js?v=940e170c"></script>
 </head>
 <body>
   <header><a href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a><span id="who">Value Team Panel</span></header>
@@ -41,6 +41,12 @@
       <div class="add"><input id="member" autocomplete="off" spellcheck="false" required><button>Give badge</button></div>
       <p class="note" id="team-status" role="status"></p>
     </form>
+    <section id="feedback" class="card" hidden>
+      <h2>Feedback</h2>
+      <p class="note" id="feedback-status" role="status"></p>
+      <ul id="messages"></ul>
+      <p class="note">Sent from the feedback page. Anyone can type any username, so do not take the names as proof.</p>
+    </section>
     <section id="editor" hidden>
       <p class="note">Leave a value empty to use the item's RAP. RAP comes from Roskid sales, so it cannot be changed here. Values count on profiles, the leaderboard, the catalog, the item table and the trade calculator. Rare and Projected show as tags in the same places.</p>
       <input id="search" type="search" placeholder="Search items" aria-label="Search items">

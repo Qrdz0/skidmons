@@ -18,7 +18,7 @@ const discord = createServer(async (req, res) => { let text = ''; for await (con
 const refused = async (status, ...args) => assert.strictEqual((await ask(...args)).status, status, JSON.stringify(args.slice(1)));
 
 // nobody gets in without a password
-for (const action of ['login', 'save', 'password', 'remove-password', 'badge']) { await refused(401, '', action); await refused(401, 'wrong', action); await refused(401, "' OR 1=1 --", action); }
+for (const action of ['login', 'save', 'password', 'remove-password', 'badge', 'remove-feedback']) { await refused(401, '', action); await refused(401, 'wrong', action); await refused(401, "' OR 1=1 --", action); }
 await refused(404, owner, 'constructor');
 await refused(404, '', 'people.json', {}, 'GET');
 
@@ -30,8 +30,8 @@ assert.match(ana, /^([0-9a-z]{6}-){3}[0-9a-z]{6}$/);
 
 // a team password changes items and nothing else
 const seen = (await ask(ana, 'login')).data;
-assert.deepStrictEqual([seen.name, seen.owner, seen.people, seen.team], ['Ana', false, undefined, undefined]);
-for (const [action, body] of [['password', { name: 'Eve' }], ['remove-password', { name: 'Ana' }], ['badge', { id: 5, on: true }]]) await refused(403, ana, action, body);
+assert.deepStrictEqual([seen.name, seen.owner, seen.people, seen.team, seen.feedback], ['Ana', false, undefined, undefined, undefined]);
+for (const [action, body] of [['password', { name: 'Eve' }], ['remove-password', { name: 'Ana' }], ['badge', { id: 5, on: true }], ['remove-feedback', { n: 1 }]]) await refused(403, ana, action, body);
 const saved = (await ask(ana, 'save', { values: { 900001: 1500, 900002: 0 }, tags: { 900001: ['projected', 'rare'] } })).data;
 assert.deepStrictEqual([saved.values[900001], saved.values[900002], saved.tags[900001]], [1500, 0, ['rare', 'projected']]);
 const open = await ask('', 'values.json', {}, 'GET');
@@ -86,5 +86,21 @@ assert((await ask('', 'team.json', {}, 'GET')).data.includes(900001));
 await ask(owner, 'badge', { id: 900001, on: false });
 assert(!(await ask('', 'team.json', {}, 'GET')).data.includes(900001));
 await refused(400, owner, 'badge', { id: '1; DROP', on: true });
+
+// feedback: anyone can send it, only the owner reads or deletes it, and only a few a minute
+for (const body of [{}, { text: '  ' }, { text: 5 }, { text: 'x'.repeat(1001) }, { text: 'hi', name: 'x'.repeat(41) }, { text: 'hi', name: {} }, 'nope', 'null', '[]']) await refused(400, '', 'feedback', body);
+await refused(413, '', 'feedback', 'x'.repeat(10_001));
+await refused(404, '', 'feedback.json', {}, 'GET');
+const nasty = "<img src=x onerror=alert(1)>'); DROP TABLE feedback;--";
+assert.deepStrictEqual((await ask('', 'feedback', { text: ` ${nasty} `, name: ' ten ' })).data, { sent: true });
+await refused(200, '', 'feedback', { text: 'second' });
+await refused(200, '', 'feedback', { text: 'third' });
+await refused(429, '', 'feedback', { text: 'fourth' });
+const inbox = (await ask(owner, 'login')).data;
+assert.deepStrictEqual(inbox.feedback.slice(0, 3).map((f) => [f.name, f.text]), [['', 'third'], ['', 'second'], ['ten', nasty]]);
+await refused(400, owner, 'remove-feedback', { n: '1 OR 1=1' });
+let left;
+for (const { n } of inbox.feedback.slice(0, 3)) left = (await ask(owner, 'remove-feedback', { n })).data;
+assert.strictEqual(left.feedbackCount, inbox.feedbackCount - 3);
 discord.close();
 console.log('server ok');

@@ -42,3 +42,7 @@ button:disabled { opacity: .5; cursor: default; }
 .people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
 #made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 #made code { flex: 1 1 220px; padding: 10px 12px; border: 1px solid #353c48; border-radius: 6px; background: #1b1f26; overflow-wrap: anywhere; user-select: all; }
+#messages { max-height: 480px; margin: 12px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+#messages li { padding: 12px 0; border-top: 1px solid #353c48; }
+#messages small { color: #9aa3b2; }
+#messages p { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }

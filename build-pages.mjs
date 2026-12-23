@@ -15,7 +15,7 @@ const EXISTING = new Set(['', 'catalog', 'player', 'index']); // real hand-built
 const TITLES = {
   itemtable: 'Item Table', 'roblox-catalog': 'Roskid Catalog', 'free-roblox-limiteds': 'Free Roskid Limiteds',
   players: 'Players', leaderboard: 'Leaderboard', halloffame: 'Hall of Fame', tradecalculator: 'Trade Calculator',
-  about: 'About', termsandprivacy: 'Terms & Privacy', contact: 'Contact',
+  about: 'About', termsandprivacy: 'Terms & Privacy', contact: 'Contact', feedback: 'Feedback',
   trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
   marketactivity: 'Market Activity', leaks: 'Leaks', skidmonsbadges: 'Skidmons Badges', staff: 'Staff', games: 'Games',
   gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game',

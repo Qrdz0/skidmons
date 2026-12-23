@@ -70,6 +70,23 @@ async function savePeople(form, action, body, done) {
   } catch (err) { $(`${form}-status`).textContent = err.message; } finally { $(form).inert = false; }
 }
 
+function showFeedback({ feedback, feedbackCount }) {
+  $('feedback-status').textContent = !feedbackCount ? 'No feedback yet' : feedbackCount > feedback.length ? `Newest ${feedback.length} of ${fmt(feedbackCount)} messages` : `${feedbackCount} ${feedbackCount === 1 ? 'message' : 'messages'}`;
+  $('messages').replaceChildren(...feedback.map(({ n, name, text, at }) => {
+    const li = document.createElement('li');
+    const when = new Date(`${at.replace(' ', 'T')}Z`).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const from = name || 'No username';
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Delete', ariaLabel: `Delete feedback from ${from}, ${when}` });
+    button.addEventListener('click', async () => {
+      if (!confirm('Delete this feedback? This cannot be undone.')) return;
+      button.disabled = true;
+      try { showFeedback(await ask('remove-feedback', { n })); } catch (err) { button.disabled = false; $('feedback-status').textContent = err.message; }
+    });
+    li.append(Object.assign(document.createElement('small'), { textContent: `${from}, ${when}` }), Object.assign(document.createElement('p'), { textContent: text }), button);
+    return li;
+  }));
+}
+
 function row(item) {
   const li = document.createElement('li');
   const img = Object.assign(new Image(), { alt: '', loading: 'lazy', width: 48, height: 48, src: `https://www.roskid.xyz/asset-thumbnail/image?assetId=${Number(item.id)}&width=150&height=150&format=png` });
@@ -154,9 +171,10 @@ if (globalThis.document) {
         names = await fetch('/names.json', { cache: 'no-cache' }).then((r) => r.json());
         team = me.team;
         people = me.people;
-        $('passwords').hidden = $('team').hidden = false;
+        $('passwords').hidden = $('team').hidden = $('feedback').hidden = false;
         $('title').textContent = 'Owner panel';
         showPeople();
+        showFeedback(me);
       }
       who = me.name;
       $('who').textContent = who;

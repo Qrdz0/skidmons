@@ -1,5 +1,5 @@
-// Password server for /panel (Cloudflare Worker + D1). Anyone can read values, tags, badges and the live data.
-// Changing them needs a password: team passwords change items, only the owner's also handles passwords and badges.
+// Password server for /panel (Cloudflare Worker + D1). Anyone can read values, tags, badges and the live data, and send feedback.
+// Changing them needs a password: team passwords change items, only the owner's also handles passwords and badges and reads feedback.
 import * as live from './live.mjs';
 
 const TAGS = ['rare', 'projected'];
@@ -26,6 +26,26 @@ const read = {
   team: async (db) => (await db.prepare('SELECT id FROM badges').all()).results.map((r) => r.id),
 };
 const people = async (db) => (await db.prepare('SELECT name, owner FROM people ORDER BY owner DESC, name').all()).results.map((p) => ({ name: p.name, owner: !!p.owner }));
+
+const feedback = async (db) => ({
+  feedback: (await db.prepare('SELECT n, name, text, at FROM feedback ORDER BY n DESC LIMIT 100').all()).results,
+  feedbackCount: await db.prepare('SELECT count(*) AS c FROM feedback').first('c'),
+});
+// The one thing anyone can write without a password: { text, name }
+// shortcut: 200 a day in all, so a determined spammer can use up the day. Add Cloudflare Turnstile if that happens
+async function takeFeedback(request, db, limiter) {
+  if (!(Number(request.headers.get('Content-Length') ?? Infinity) <= 10_000)) throw new Refused(413, 'Keep your feedback under 1,000 characters');
+  const { text, name = '' } = await request.json().catch(() => null) ?? {};
+  if (typeof text !== 'string' || typeof name !== 'string' || !text.trim()) throw new Refused(400, 'Write your feedback first');
+  if (text.length > 1000) throw new Refused(400, 'Keep your feedback under 1,000 characters');
+  if (name.length > 40) throw new Refused(400, 'Keep the username under 40 characters');
+  // the address is only counted by Cloudflare's limiter, never saved
+  const { success } = await limiter.limit({ key: request.headers.get('CF-Connecting-IP') ?? '' });
+  if (!success) throw new Refused(429, 'That is a lot of feedback at once. Wait a minute and try again');
+  const { meta } = await db.prepare("INSERT INTO feedback (name, text) SELECT ?, ? WHERE (SELECT count(*) FROM feedback WHERE at > datetime('now', '-1 day')) < 200").bind(name.trim(), text.trim()).run();
+  if (!meta.changes) throw new Refused(429, 'The feedback box is full for today. Try again tomorrow');
+  return { sent: true };
+}
 
 const SITE = 'https://skidmons.xyz/';
 const plain = (text) => text.replace(/[\\*_~`|[\]<>]/g, '\\$&'); // so names and notes cannot format or link anything in Discord
@@ -65,7 +85,7 @@ async function announce(webhook, role, changes, note, items) {
 const actions = {
   async login({ db, me }) {
     const [values, tags] = await Promise.all([read.values(db), read.tags(db)]);
-    return { name: me.name, owner: !!me.owner, values, tags, ...(me.owner && { people: await people(db), team: await read.team(db) }) };
+    return { name: me.name, owner: !!me.owner, values, tags, ...(me.owner && { people: await people(db), team: await read.team(db), ...await feedback(db) }) };
   },
   // { values: { id: number, or null to use RAP }, tags: { id: ['rare', 'projected'] }, note: 'why' }, changed items only
   async save({ db, body, me, webhook, role }) {
@@ -118,6 +138,12 @@ const actions = {
     await db.prepare(body.on ? 'INSERT OR IGNORE INTO badges VALUES (?)' : 'DELETE FROM badges WHERE id = ?').bind(Number(body.id)).run();
     return { team: await read.team(db) };
   },
+  async 'remove-feedback'({ db, body, me }) {
+    owner(me);
+    if (!isId(body.n)) throw new Refused(400, 'That is not a feedback message');
+    await db.prepare('DELETE FROM feedback WHERE n = ?').bind(Number(body.n)).run();
+    return feedback(db);
+  },
 };
 function owner(me) { if (!me.owner) throw new Refused(403, 'Only the owner can do that'); }
 
@@ -125,12 +151,13 @@ export default {
   async scheduled({ cron, scheduledTime }, { DB: db }) {
     console.log(cron === '*/5 * * * *' ? await live.refreshGroups(db) : await live.refreshPlayers(db, Math.floor(scheduledTime / 60_000)));
   },
-  async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role }) {
+  async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role, FEEDBACK_LIMIT: limiter }) {
     try {
       const path = new URL(request.url).pathname.slice(1);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       const file = path.endsWith('.json') && path.slice(0, -5);
       if (request.method === 'GET' && Object.hasOwn(read, file)) return reply(await read[file](db), 200, 'public, max-age=60');
+      if (request.method === 'POST' && path === 'feedback') return reply(await takeFeedback(request, db, limiter));
       if (request.method !== 'POST' || !Object.hasOwn(actions, path)) throw new Refused(404, 'Nothing here');
       const password = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
       const me = password && await db.prepare('SELECT name, owner FROM people WHERE hash = ?').bind(await hash(password)).first();
