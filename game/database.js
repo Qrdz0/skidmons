@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS users (
   rap INTEGER NOT NULL DEFAULT 0,
   collectibles_count INTEGER NOT NULL DEFAULT 0,
   is_verified INTEGER NOT NULL DEFAULT 0,
-  is_admin INTEGER NOT NULL DEFAULT 0,
   bio TEXT NOT NULL DEFAULT '',
   previous_names TEXT NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -107,6 +106,25 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_user ON events (user_id, kind);
 `);
+
+// Columns added after the first release, for new and existing databases alike.
+const columns = (table) => db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((c) => c.name);
+for (const [table, column, type] of [
+  ['users', 'is_badge_admin', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'is_skidmons_owner', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'is_value_team', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'value_adjust', 'INTEGER NOT NULL DEFAULT 0'], // set by hand: added on top of the vault's total
+  ['users', 'rap_adjust', 'INTEGER NOT NULL DEFAULT 0'],
+  ['skidmons', 'is_rare', 'INTEGER NOT NULL DEFAULT 0'],
+  ['skidmons', 'is_projected', 'INTEGER NOT NULL DEFAULT 0'],
+  ['skidmons', 'drop_weight', 'INTEGER NOT NULL DEFAULT 1'], // chance against others of the same rarity, 0 = never rolled
+]) {
+  if (!columns(table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+if (columns('users').includes('is_admin')) { // the three badges replaced the single admin flag
+  tx(() => db.exec(`UPDATE users SET is_badge_admin = 1, is_skidmons_owner = 1, is_value_team = 1 WHERE is_admin = 1;
+    ALTER TABLE users DROP COLUMN is_admin`));
+}
 
 const isEmpty = (table) => !db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get(); // table names are literals below
 

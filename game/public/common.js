@@ -94,4 +94,10 @@ export const verifiedMark = () => el('span', { class: 'row', title: 'Verified co
 export const userLink = (id, username, isVerified, ...before) =>
   el('a', { class: 'user', href: `/player/${id}` }, before, username, isVerified ? verifiedMark() : null);
 export const rarity = (name) => el('span', { class: `rarity ${name}` }, name);
+// Skidmon flags set by the team. Text plus color, so they do not rely on color alone.
+export const tags = (s) => [
+  s.is_rare ? el('span', { class: 'tag rare', title: 'Marked rare by the Skidmons team' }, 'RARE') : null,
+  s.is_projected ? el('span', { class: 'tag projected', title: 'The price looks pushed up. Check it before you trade' }, 'PROJECTED') : null,
+];
+export const flagClass = (s) => (s.is_projected ? ' is-projected' : s.is_rare ? ' is-rare' : '');
 export const badge = (b, locked = false) => el('span', { class: `badge${locked ? ' locked' : ''}`, tint: b.color, title: b.requirement }, icon(b.icon), b.label);

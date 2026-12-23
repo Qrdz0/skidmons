@@ -1,4 +1,4 @@
-import { el, api, svg, icon, sprite, showcaseImage, fmt, utc, day, ago, count, names, toast, action, dialog, form, verifiedMark, userLink, rarity, badge } from './common.js';
+import { el, api, svg, icon, sprite, showcaseImage, fmt, utc, day, ago, count, names, toast, action, dialog, form, verifiedMark, userLink, rarity, tags, flagClass, badge } from './common.js';
 import { historyChart } from './chart.js';
 
 const view = document.getElementById('view');
@@ -17,12 +17,14 @@ function setMe(user) {
     : [el('button', { class: 'quiet', type: 'button', onclick: () => authDialog('login') }, 'Log in'),
       el('button', { class: 'wide-text', type: 'button', onclick: () => authDialog('register') }, 'Join')]));
   const link = (href, label) => el('a', { href }, label);
+  const nav = document.querySelector('.nav');
+  nav.querySelector('[href="/admin"]')?.remove();
+  if (me?.admin_badges.length) nav.append(link('/admin', 'Admin'));
   menu.replaceChildren(
     el('div', { class: 'narrow-text' }, [...document.querySelectorAll('.nav a')].map((a) => a.cloneNode(true))),
     link('/feed', 'Feed'),
     me ? '' : el('button', { type: 'button', onclick: () => authDialog('register') }, 'Join'),
     me ? el('button', { type: 'button', onclick: () => editProfile(me) }, 'Settings') : '',
-    me?.is_admin ? link('/admin', 'Admin') : '',
     link('/terms', 'Terms'), link('/privacy', 'Privacy'),
     me ? el('button', { type: 'button', onclick: action(async () => { await api('/logout', {}); setMe(null); route(); }) }, 'Log out') : '');
 }
@@ -100,7 +102,7 @@ async function rollPage() {
     setMe(r.me);
     showBalance();
     pull.style.setProperty('--c', r.skidmon.color);
-    pull.replaceChildren(sprite(r.skidmon), el('h2', {}, r.skidmon.name), el('p', { class: 'row' }, rarity(r.skidmon.rarity), el('span', { class: 'serial' }, `#${r.serial}`)),
+    pull.replaceChildren(sprite(r.skidmon), el('h2', {}, r.skidmon.name), el('p', { class: 'row' }, rarity(r.skidmon.rarity), tags(r.skidmon), el('span', { class: 'serial' }, `#${r.serial}`)),
       el('p', { class: 'sub' }, r.skidmon.description), el('p', { class: 'num' }, `Value ${fmt(r.skidmon.base_value)}, RAP ${fmt(r.skidmon.rap_value)}`));
   }) }, `Roll for ${data.roll_cost} shards`);
 
@@ -115,10 +117,11 @@ async function rollPage() {
 async function indexPage() {
   const data = await loadIndex(true);
   return ['Index', el('h1', {}, 'Skidmon index'), el('p', { class: 'sub' }, 'Pick a creature to see who owns it. Value is the shop price, RAP is the typical trade price'),
-    el('div', { class: 'vault' }, data.skidmons.map((s) => el('button', { type: 'button', class: 'creature', onclick: () => ownersDialog(s) },
-      sprite(s), el('h3', {}, s.name), rarity(s.rarity), priceList(s), el('span', { class: 'meta' }, `${fmt(s.existing)} in circulation`))))];
+    el('div', { class: 'vault' }, data.skidmons.map((s) => el('button', { type: 'button', class: `creature${flagClass(s)}`, onclick: () => ownersDialog(s) },
+      sprite(s), el('h3', {}, s.name), rarity(s.rarity), tagRow(s), priceList(s), el('span', { class: 'meta' }, `${fmt(s.existing)} in circulation`))))];
 }
 
+const tagRow = (s) => (flagClass(s) ? el('span', { class: 'tags' }, tags(s)) : null);
 const priceList = (s) => el('dl', {}, el('dt', {}, 'Value'), el('dd', { class: 'value' }, fmt(s.base_value)), el('dt', {}, 'RAP'), el('dd', { class: 'rap' }, fmt(s.rap_value)));
 
 async function ownersDialog(s) {
@@ -126,8 +129,9 @@ async function ownersDialog(s) {
   const box = dialog(s.name, [
     el('div', { class: 'showcase', tint: s.color }, sprite(s)),
     el('p', {}, s.description),
+    tagRow(s),
     priceList(s),
-    el('button', { type: 'button', onclick: action(async () => {
+    s.base_value < 1 ? el('p', { class: 'sub' }, 'Not for sale right now') : el('button', { type: 'button', onclick: action(async () => {
       if (needLogin(`Log in to buy ${s.name}`)) return;
       const r = await api('/buy', { skidmon_id: s.id });
       setMe(r.me); box.close(); toast(`${s.name} #${r.serial} is in your vault`); route();
@@ -213,11 +217,11 @@ async function leaderboardPage() {
 }
 
 function boardTable(rows) {
-  return el('table', { class: 'board' },
+  return el('div', { class: 'scroll' }, el('table', { class: 'board' },
     el('thead', {}, el('tr', {}, el('th', {}, 'Rank'), el('th', {}, 'Collector'), el('th', { class: 'right' }, 'Value'), el('th', { class: 'right' }, 'RAP'), el('th', { class: 'right wide-only' }, 'Skidmons'))),
     el('tbody', {}, rows.map((r) => el('tr', {}, el('td', { class: 'num' }, `#${r.rank}`),
       el('td', {}, userLink(r.id, r.username, r.is_verified, r.image_url && svg(r.image_url, 'sprite small'))),
-      el('td', { class: 'right value' }, fmt(r.value)), el('td', { class: 'right rap' }, fmt(r.rap)), el('td', { class: 'right wide-only' }, fmt(r.collectibles))))));
+      el('td', { class: 'right value' }, fmt(r.value)), el('td', { class: 'right rap' }, fmt(r.rap)), el('td', { class: 'right wide-only' }, fmt(r.collectibles)))))));
 }
 
 async function feedPage() {
@@ -236,7 +240,7 @@ async function feedPage() {
 
 // --- trades ---
 
-const itemChips = (items) => el('div', { class: 'items' }, items.map((i) => el('span', { class: 'item' }, sprite(i, 'small'), i.name, i.serial && el('span', { class: 'serial' }, `#${i.serial}`))));
+const itemChips = (items) => el('div', { class: 'items' }, items.map((i) => el('span', { class: `item${flagClass(i)}` }, sprite(i, 'small'), i.name, tags(i), i.serial && el('span', { class: 'serial' }, `#${i.serial}`))));
 const total = (items) => items.reduce((sum, i) => sum + i.base_value, 0);
 
 function offerCard(t) {
@@ -296,7 +300,7 @@ function picker(vault, preselected = []) {
     const show = () => { out.textContent = picked.get(s.id).length; update(); };
     const step = (label, fn) => el('button', { type: 'button', class: 'quiet icon-button', 'aria-label': `${label} ${s.name}`, onclick: () => { fn(picked.get(s.id)); show(); } }, label === 'Add' ? '+' : '\u2212');
     show();
-    return el('li', {}, sprite(s, 'small'), el('span', { class: 'grow' }, s.name, el('br'), el('span', { class: 'meta num' }, `${fmt(s.base_value)} value, ${fmt(s.copies.length)} owned`)),
+    return el('li', {}, sprite(s, 'small'), el('span', { class: 'grow' }, el('span', { class: 'row' }, s.name, tags(s)), el('span', { class: 'meta num' }, `${fmt(s.base_value)} value, ${fmt(s.copies.length)} owned`)),
       el('span', { class: 'step' }, step('Remove', (p) => p.pop()), out, step('Add', (p) => {
         const next = s.copies.findLast((c) => !p.includes(c.id));
         if (all().length >= 10) toast('10 Skidmons is the limit per side'); else if (next) p.push(next.id);
@@ -326,7 +330,7 @@ async function newAdDialog() {
   const give = picker(mine);
   const box = dialog('Post a trade ad', form([
     el('div', { class: 'pickers' }, el('section', {}, el('h3', {}, 'You offer'), give.node),
-      el('section', {}, el('h3', {}, 'You want any of, up to 5'), data.skidmons.map((s) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'want', value: s.id }), sprite(s, 'small'), s.name)))),
+      el('section', {}, el('h3', {}, 'You want any of, up to 5'), data.skidmons.map((s) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'want', value: s.id }), sprite(s, 'small'), s.name, tags(s))))),
   ], 'Post ad', async (f) => {
     await api('/trade-ads', { offer_items: give.all(), want_skidmons: [...f.want].filter((c) => c.checked).map((c) => Number(c.value)) });
     box.close(); toast('Trade ad posted'); route();
@@ -388,10 +392,10 @@ function copiesDialog(s, sellRate) {
 function vaultCard(s, own) {
   const serials = s.copies.slice(0, 2).map((c) => `#${c.serial}`).join(', ');
   const more = s.copies.length > 2 ? ` and ${fmt(s.copies.length - 2)} more` : '';
-  const body = [sprite(s), el('h3', {}, s.name), rarity(s.rarity), priceList(s), el('span', { class: 'meta num' }, `${s.copies.length > 1 ? `${fmt(s.copies.length)} copies, ` : ''}${serials}${more}`)];
+  const body = [sprite(s), el('h3', {}, s.name), rarity(s.rarity), tagRow(s), priceList(s), el('span', { class: 'meta num' }, `${s.copies.length > 1 ? `${fmt(s.copies.length)} copies, ` : ''}${serials}${more}`)];
   return own
-    ? el('button', { type: 'button', class: 'creature', 'aria-label': `${s.name}, see your copies`, onclick: action(async () => copiesDialog(s, (await loadIndex()).sell_rate)) }, body)
-    : el('article', { class: 'creature' }, body);
+    ? el('button', { type: 'button', class: `creature${flagClass(s)}`, 'aria-label': `${[s.name, s.is_rare && 'rare', s.is_projected && 'projected'].filter(Boolean).join(', ')}, see your copies`, onclick: action(async () => copiesDialog(s, (await loadIndex()).sell_rate)) }, body)
+    : el('article', { class: `creature${flagClass(s)}` }, body);
 }
 
 async function profilePage(id) {
@@ -410,8 +414,8 @@ async function profilePage(id) {
 
     el('div', { class: 'profile' },
       el('section', { class: 'panel', 'aria-label': 'Collector card' },
-        el('div', { class: 'showcase', tint: showcase?.color }, showcase
-          ? [sprite(showcase), el('span', { class: 'serial' }, `#${showcase.serial}`), el('span', { class: 'showcase-name' }, showcase.name)]
+        el('div', { class: `showcase${showcase ? flagClass(showcase) : ''}`, tint: showcase?.color }, showcase
+          ? [sprite(showcase), tagRow(showcase), el('span', { class: 'serial' }, `#${showcase.serial}`), el('span', { class: 'showcase-name' }, showcase.name)]
           : [showcaseImage(null), el('span', { class: 'showcase-name sub' }, 'No Skidmons yet')]),
         el('dl', { class: 'stats' },
           stat('Value', fmt(user.value)), stat('Rank', `#${fmt(user.rank)}`),
@@ -419,7 +423,7 @@ async function profilePage(id) {
           stat('Collectibles', fmt(user.collectibles)),
           el('div', {}, el('dt', {}, 'Previous Names'), el('dd', { class: 'names' }, user.previous_names || 'None')))),
       historyPanel(history, user)),
-    el('p', { class: 'meta' }, 'Value adds up the shop price of everything in the vault. RAP adds up each Skidmon\'s typical trade price, set by the Skidmons team'),
+    el('p', { class: 'meta' }, 'Value adds up the shop price of everything in the vault. RAP adds up each Skidmon\'s typical trade price, set by the Skidmons team. The team can also adjust a player\'s totals by hand'),
 
     el('section', { class: 'panel' }, el('dl', { class: 'facts' },
       el('div', {}, el('dt', {}, 'Last Seen Online'), el('dd', {}, user.last_seen_at ? ago(user.last_seen_at) : 'Never')),

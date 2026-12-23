@@ -9,7 +9,7 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 
 // Round axis steps (1, 2, 5 x 10^n) covering min..max.
 export function ticks(min, max, target = 4) {
-  if (min === max) { min = Math.max(0, min - 1); max += 1; }
+  if (min === max) { if (min) min -= 1; max += 1; }
   const raw = Math.max(1, (max - min) / target); // whole numbers only: nobody owns half a Skidmon
   const power = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].find((m) => m * power >= raw) * power;
@@ -55,7 +55,7 @@ export function historyChart(points, units = { left: 'Shards', right: 'Skidmons'
     g.scale(dpr, dpr);
     g.font = '12px Inter, sans-serif';
     const data = visible();
-    const box = { left: 44, right: width - (shown.has('collectibles') ? 36 : 8), top: 28, bottom: height - 28 };
+    const box = { left: 50, right: width - (shown.has('collectibles') ? 36 : 8), top: 28, bottom: height - 28 };
     const span = Math.max(1, range[1] - range[0]);
     const x = (t) => box.left + (t - range[0]) / span * (box.right - box.left);
 

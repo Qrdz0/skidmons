@@ -1,4 +1,4 @@
-import { el, api, svg, fmt, toast, action, dialog, form, userLink, badge } from './common.js';
+import { el, api, svg, sprite, fmt, toast, action, dialog, form, userLink, rarity, tags, badge } from './common.js';
 
 const view = document.getElementById('view');
 let config = null;
@@ -54,30 +54,134 @@ const badgeRow = (b) => el('tr', {},
   } }), 'Active')),
   el('td', {}, el('div', { class: 'row' }, el('button', { type: 'button', class: 'quiet', onclick: () => badgeDialog(b) }, 'Edit'), el('button', { type: 'button', class: 'danger', onclick: () => removeDialog(b) }, 'Delete'))));
 
-const teamRow = (u) => el('tr', {}, el('td', { class: 'num' }, `#${u.rank}`), el('td', {}, userLink(u.id, u.username, u.is_verified, u.image_url && svg(u.image_url, 'sprite small'))),
-  el('td', { class: 'right value' }, fmt(u.value)), el('td', { class: 'right rap' }, fmt(u.rap)),
-  el('td', {}, el('div', { class: 'row' }, el('a', { class: 'button', href: `/player/${u.id}` }, 'Inspect profile'),
-    el('button', { type: 'button', class: 'quiet', onclick: action(async () => { await api(`/admin/users/${u.id}/verified`, { verified: !u.is_verified }); render(); }) }, u.is_verified ? 'Remove verified' : 'Verify'))));
+// --- players ---
 
+const TEAM_BADGES = { BADGE_ADMIN: 'Badge', SKIDMONS_OWNER: 'Skidmons Owner', VALUE_TEAM: 'Value Team' };
+const number = (name, label, value, props = {}) => el('label', {}, label, el('input', { name, type: 'number', step: 1, required: true, value, ...props }));
+const checkbox = (name, label, checked, props = {}) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name, checked: Boolean(checked), ...props }), label);
+
+function playerDialog(u) {
+  const box = dialog(`Edit ${u.username}`, form([
+    el('div', { class: 'pair' }, number('value', 'Value', u.value), number('rap', 'RAP', u.rap)),
+    el('p', { class: 'meta' }, 'Any whole number, also below zero. Later rolls and trades still add to it. Recalculating goes back to what the vault is worth'),
+    checkbox('verified', 'Verified collector', u.is_verified),
+    el('fieldset', {}, el('legend', {}, 'Team badges'),
+      Object.entries(TEAM_BADGES).map(([code, label]) => checkbox(code, label, u.admin_badges.includes(code), { disabled: Boolean(u.is_tracked) })),
+      el('p', { class: 'meta' }, u.is_tracked ? 'This player has not joined yet, so they cannot hold a team badge' : 'Each of these opens this whole panel, including giving badges to others')),
+  ], 'Save player', async (f) => {
+    const [value, rap] = [Number(f.value.value), Number(f.rap.value)];
+    // Only what changed: sending untouched totals would pin them as set by hand.
+    if (value !== u.value || rap !== u.rap) { await api(`/admin/player/${u.id}/set-value`, { value, rap }); Object.assign(u, { value, rap }); }
+    if (f.verified.checked !== Boolean(u.is_verified)) { await api(`/admin/users/${u.id}/verified`, { verified: f.verified.checked }); u.is_verified = f.verified.checked; }
+    for (const code of Object.keys(TEAM_BADGES)) {
+      const enabled = f[code].checked;
+      if (enabled !== u.admin_badges.includes(code)) u.admin_badges = (await api(`/admin/player/${u.id}/badges`, { badge_code: code, enabled })).admin_badges;
+    }
+    box.close(); toast(`${u.username} saved`); render();
+  }));
+}
+
+const playerRow = (u) => el('li', { class: 'edit-row' },
+  el('div', { class: 'grow' }, userLink(u.id, u.username, u.is_verified, svg(u.image_url ?? '/sprites.svg#emblem', 'sprite small')),
+    el('p', { class: 'num' }, el('span', { class: 'value' }, `Value ${fmt(u.value)}`), ', ', el('span', { class: 'rap' }, `RAP ${fmt(u.rap)}`)),
+    el('p', { class: 'meta' }, [`${fmt(u.collectibles)} Skidmons`, u.is_manual && 'Totals set by hand', u.is_tracked && 'Not joined yet', ...u.admin_badges.map((c) => TEAM_BADGES[c])].filter(Boolean).join(', '))),
+  el('button', { type: 'button', class: 'quiet', 'aria-label': `Edit ${u.username}`, onclick: () => playerDialog(u) }, 'Edit'));
+
+let query = '';
 let sortBy = 'value';
+async function playersTab() {
+  const list = el('ul', { class: 'list' });
+  const status = el('p', { class: 'meta', role: 'status' });
+  let latest = 0;
+  let timer = 0;
+  async function load() {
+    const mine = ++latest; // answers can arrive out of order; only the newest search may draw
+    const players = await api(`/admin/players?sort=${sortBy}&q=${encodeURIComponent(query)}`);
+    if (mine !== latest) return;
+    status.textContent = players.length === 50 ? 'Showing the first 50. Search to find anyone else' : players.length ? `${fmt(players.length)} found` : 'No player matches that name';
+    list.replaceChildren(...players.map(playerRow));
+  }
+  const input = el('input', { type: 'search', value: query, maxlength: 20, autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', oninput: () => {
+    query = input.value.trim();
+    clearTimeout(timer);
+    timer = setTimeout(() => load().catch((err) => { status.textContent = err.message; }), 200);
+  } });
+  const sort = (label, key) => el('button', { type: 'button', 'aria-pressed': String(sortBy === key), onclick: () => { sortBy = key; render(); } }, label);
+  await load();
+  return [el('div', { class: 'spread' }, el('h2', {}, 'Players'), el('div', { class: 'toggles', role: 'group', 'aria-label': 'Sort by' }, sort('Value', 'value'), sort('RAP', 'rap'))),
+    el('label', {}, 'Search by username', input), status, list];
+}
+
+// --- Skidmons ---
+
+function skidmonDialog(s, rarities) {
+  const price = { min: -1e12, max: 1e12 };
+  const box = dialog(`Edit ${s.name}`, form([
+    el('div', { class: 'pair' }, number('base_value', 'Value', s.base_value, price), number('rap_value', 'RAP', s.rap_value, price)),
+    el('p', { class: 'meta' }, 'Everyone who owns one gets the new price at once. At zero or below it cannot be bought'),
+    checkbox('is_rare', 'Rare', s.is_rare), checkbox('is_projected', 'Projected, the price looks pushed up', s.is_projected),
+    el('label', {}, 'Rarity', el('select', { name: 'rarity' }, rarities.map((r) => option(r, r, s.rarity)))),
+    number('drop_weight', 'Drop weight', s.drop_weight, { min: 0, max: 1e6 }),
+    el('p', { class: 'meta' }, 'How often it rolls compared with others of the same rarity. 2 is twice as often as 1, and 0 never rolls'),
+  ], 'Save Skidmon', async (f) => {
+    await api(`/admin/skidmon/${s.id}`, {
+      base_value: Number(f.base_value.value), rap_value: Number(f.rap_value.value), rarity: f.rarity.value,
+      is_rare: f.is_rare.checked, is_projected: f.is_projected.checked, drop_weight: Number(f.drop_weight.value),
+    });
+    box.close(); toast(`${s.name} saved`); render();
+  }));
+}
+
+async function skidmonsTab() {
+  const { rarities, skidmons } = await api('/admin/skidmons');
+  return [el('h2', {}, 'Skidmons'), el('ul', { class: 'list' }, skidmons.map((s) => el('li', { class: 'edit-row' }, sprite(s, 'small'),
+    el('div', { class: 'grow' }, el('div', { class: 'row' }, el('strong', {}, s.name), rarity(s.rarity), tags(s)),
+      el('p', { class: 'num' }, el('span', { class: 'value' }, `Value ${fmt(s.base_value)}`), ', ', el('span', { class: 'rap' }, `RAP ${fmt(s.rap_value)}`)),
+      s.drop_weight !== 1 && el('p', { class: 'meta' }, s.drop_weight ? `Drop weight ${fmt(s.drop_weight)}` : 'Never rolls')),
+    el('button', { type: 'button', class: 'quiet', 'aria-label': `Edit ${s.name}`, onclick: () => skidmonDialog(s, rarities) }, 'Edit'))))];
+}
+
+// --- badges and recalculate ---
+
+async function badgesTab() {
+  config = await api('/admin/badges/config');
+  const head = ['Badge', 'Code', 'Based on', 'Threshold', 'Color', 'Active', 'Actions'];
+  return [el('div', { class: 'spread' }, el('div', {}, el('h2', {}, 'Badges and thresholds'), el('p', { class: 'meta' }, 'Changes apply to every profile at once')), el('button', { type: 'button', onclick: () => badgeDialog() }, 'Add a badge')),
+    el('div', { class: 'scroll' }, el('table', { class: 'board' }, el('thead', {}, el('tr', {}, head.map((l) => el('th', { class: l === 'Threshold' && 'right' }, l)))), el('tbody', {}, config.badges.map(badgeRow))))];
+}
+
+function recalculateDialog() {
+  const box = dialog('Recalculate all players?', [el('p', {}, 'Every total goes back to what the vault is worth. Values and RAP set by hand are lost.'),
+    el('div', { class: 'row' }, el('button', { type: 'button', onclick: action(async () => { const { updated } = await api('/admin/recalculate-values', {}); box.close(); toast(`Recalculated ${fmt(updated)} players`); }) }, 'Recalculate all'),
+      el('button', { type: 'button', class: 'quiet', onclick: () => box.close() }, 'Cancel'))]);
+}
+const recalculateTab = () => [el('h2', {}, 'Recalculate all'),
+  el('p', { class: 'sub' }, 'Adds up every vault again, refreshes ranks and saves a point on each history graph. Totals set by hand go back to the vault total'),
+  el('div', {}, el('button', { type: 'button', onclick: recalculateDialog }, 'Recalculate all'))];
+
+// --- tabs ---
+
+const TABS = { players: ['Players', playersTab], skidmons: ['Skidmons', skidmonsTab], badges: ['Badges', badgesTab], recalculate: ['Recalculate', recalculateTab] };
+let turn = 0;
+
 async function render() {
-  let team;
+  const mine = ++turn; // a slow tab must not replace the one opened after it
+  const current = Object.hasOwn(TABS, location.hash.slice(1)) ? location.hash.slice(1) : 'players';
+  let content;
   try {
-    [config, team] = await Promise.all([api('/admin/badges/config'), api(`/admin/value-team?sort=${sortBy}`)]);
+    await api('/admin/me');
+    content = await TABS[current][1]();
   } catch (err) {
-    view.replaceChildren(el('div', { class: 'panel empty' }, el('h1', {}, err.message), el('a', { class: 'button', href: '/' }, 'Go to the game')));
+    if (mine !== turn) return;
+    view.replaceChildren(el('div', { class: 'panel empty' }, el('h1', {}, err.status === 403 ? 'Access denied' : 'Could not load the panel'),
+      el('p', {}, err.status === 403 ? 'This page is for the Skidmons team' : err.message),
+      err.status === 403 ? el('a', { class: 'button', href: '/players' }, 'Go to players') : el('button', { type: 'button', onclick: render }, 'Try again')));
     return;
   }
-  const sort = (label, key) => el('button', { type: 'button', 'aria-pressed': String(sortBy === key), onclick: () => { sortBy = key; render(); } }, label);
-  const head = (...labels) => el('thead', {}, el('tr', {}, labels.map((l) => el('th', { class: ['Threshold', 'Value', 'RAP'].includes(l) && 'right' }, l))));
-  view.replaceChildren(el('h1', {}, 'Badges & Value Settings'),
-    el('section', { class: 'panel stack' },
-      el('div', { class: 'spread' }, el('div', {}, el('h2', {}, 'Value Team'), el('p', { class: 'meta' }, 'Top 10 collectors')), el('div', { class: 'row' },
-        el('div', { class: 'toggles', role: 'group', 'aria-label': 'Rank by' }, sort('Value', 'value'), sort('RAP', 'rap')),
-        el('button', { type: 'button', onclick: action(async () => { const { updated } = await api('/admin/recalculate-values', {}); toast(`Recalculated ${fmt(updated)} collectors`); render(); }) }, 'Recalculate All Values & Ranks'))),
-      el('div', { class: 'scroll' }, el('table', { class: 'board' }, head('Rank', 'Collector', 'Value', 'RAP', 'Actions'), el('tbody', {}, team.map(teamRow))))),
-    el('section', { class: 'panel stack' },
-      el('div', { class: 'spread' }, el('div', {}, el('h2', {}, 'Badges'), el('p', { class: 'meta' }, 'Changes apply to every profile at once')), el('button', { type: 'button', onclick: () => badgeDialog() }, 'Add a badge')),
-      el('div', { class: 'scroll' }, el('table', { class: 'board' }, head('Badge', 'Code', 'Based on', 'Threshold', 'Color', 'Active', 'Actions'), el('tbody', {}, config.badges.map(badgeRow))))));
+  if (mine !== turn) return;
+  view.replaceChildren(el('h1', {}, 'Admin'),
+    el('nav', { class: 'tabs', 'aria-label': 'Admin sections' }, Object.entries(TABS).map(([key, [label]]) => el('a', { href: `#${key}`, 'aria-current': key === current && 'page' }, label))),
+    el('section', { class: 'panel stack' }, content));
 }
+addEventListener('hashchange', () => { document.querySelectorAll('dialog[open]').forEach((d) => d.close()); render(); });
 render();

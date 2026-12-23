@@ -5,7 +5,11 @@ process.env.ADMIN_USERNAME = 'boss';
 process.env.ADMIN_PASSWORD = 'correct-horse-battery';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { app, ensureAdmin, badgeEarned, pickRarity, ODDS, ROLL_COST, SELL_RATE } = require('../server');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { app, ensureAdmin, badgeEarned, pickWeighted, ODDS, ROLL_COST, SELL_RATE } = require('../server');
 const { sql, RARITIES } = require('../database');
 
 let base, server;
@@ -33,14 +37,19 @@ async function join(username) {
 }
 let serial = 1000;
 const give = (userId, skidmonId) => sql('INSERT INTO inventory (user_id, skidmon_id, copy_index) VALUES (?, ?, ?) RETURNING id').get(userId, skidmonId, ++serial).id;
+async function loginBoss() {
+  const boss = client();
+  const { body } = await boss('POST', '/api/login', { username: 'boss', password: 'correct-horse-battery' });
+  assert.deepEqual(body.admin_badges, ['BADGE_ADMIN', 'SKIDMONS_OWNER', 'VALUE_TEAM']);
+  boss.id = body.id;
+  return boss;
+}
 const profile = async (c, id) => (await c('GET', `/api/user/${id}/profile-full`)).body;
 
 test('roll odds add up and rolling to sell loses shards', () => {
   assert.equal(Object.values(ODDS).reduce((a, b) => a + b), 10000);
-  assert.equal(pickRarity(0), 'Common');
-  assert.equal(pickRarity(5999), 'Common');
-  assert.equal(pickRarity(6000), 'Rare');
-  assert.equal(pickRarity(9999), 'Mythical');
+  const list = RARITIES.map((rarity) => ({ rarity, weight: ODDS[rarity] }));
+  assert.deepEqual([0, 5999, 6000, 9999].map((n) => pickWeighted(list, n).rarity), ['Common', 'Common', 'Rare', 'Mythical']);
   const ev = RARITIES.reduce((sum, r) => sum + ODDS[r] / 10000 * sql('SELECT AVG(base_value) AS v FROM skidmons WHERE rarity = ?').get(r).v, 0);
   assert.ok(ev * SELL_RATE < ROLL_COST, `expected resale ${ev * SELL_RATE}`);
 });
@@ -72,7 +81,8 @@ test('stats come from inventory, never from the client', async () => {
   const c = await join('bob');
   const r = await c('POST', '/api/roll', { value: 1e9, rap: 1e9, skidmon_id: 12 });
   assert.equal(r.body.me.shards, 900);
-  await c('POST', '/api/profile', { username: 'bob', bio: 'hi', value: 1e9, is_admin: 1, is_verified: 1 });
+  await c('POST', '/api/profile', { username: 'bob', bio: 'hi', value: 1e9, is_badge_admin: 1, is_skidmons_owner: 1, is_verified: 1 });
+  assert.deepEqual((await c('GET', '/api/me')).body.admin_badges, []);
   const { user, history, inventory, showcase } = await profile(c, c.id);
   assert.deepEqual([user.value, user.rap, user.collectibles, user.is_verified], [r.body.skidmon.base_value, r.body.skidmon.rap_value, 1, 0]);
   assert.equal(user.status, 'Online');
@@ -195,11 +205,10 @@ test('owner callout only for the rarest Skidmon', async () => {
 
 test('admin: gated, thresholds apply live, recalculate repairs tampered rows', async () => {
   const c = await join('dora');
-  for (const [m, p] of [['GET', '/api/admin/value-team'], ['GET', '/api/admin/badges/config'], ['POST', '/api/admin/badges/config'], ['DELETE', '/api/admin/badges/config/1'], ['POST', '/api/admin/recalculate-values'], ['POST', `/api/admin/users/${c.id}/verified`]]) {
-    assert.equal((await c(m, p, m === 'GET' ? undefined : { verified: true })).status, 403, p);
+  for (const [m, p] of [['GET', '/api/admin/me'], ['GET', '/api/admin/players'], ['GET', '/api/admin/skidmons'], ['GET', '/api/ADMIN/players/'], ['GET', '/api/admin/nothing-here'], ['POST', `/api/admin/player/${c.id}/set-value`], ['POST', `/api/admin/player/${c.id}/badges`], ['POST', '/api/admin/skidmon/1'], ['GET', '/api/admin/badges/config'], ['POST', '/api/admin/badges/config'], ['DELETE', '/api/admin/badges/config/1'], ['POST', '/api/admin/recalculate-values'], ['POST', `/api/admin/users/${c.id}/verified`]]) {
+    for (const who of [c, client()]) assert.equal((await who(m, p, m === 'GET' ? undefined : { verified: true })).status, 403, p);
   }
-  const boss = client();
-  assert.equal((await boss('POST', '/api/login', { username: 'boss', password: 'correct-horse-battery' })).body.is_admin, 1);
+  const boss = await loginBoss();
 
   give(c.id, 9);
   sql('UPDATE users SET value = 999999999 WHERE id = ?').run(c.id);
@@ -221,4 +230,117 @@ test('admin: gated, thresholds apply live, recalculate repairs tampered rows', a
   assert.equal((await boss('POST', '/api/admin/badges/config', { ...ok, threshold: 'abc' })).status, 400);
   assert.equal((await boss('POST', '/api/admin/badges/config', ok)).status, 200);
   assert.equal((await boss('POST', '/api/admin/badges/config', ok)).status, 409);
+});
+
+test('team badges: any one opens the panel, revoking closes it at once, nobody gets locked out', async () => {
+  const boss = await loginBoss();
+  const c = await join('helper');
+  const set = (id, badge_code, enabled) => boss('POST', `/api/admin/player/${id}/badges`, { badge_code, enabled });
+  const adminPage = async (who) => (await fetch(`${base}/admin`, { redirect: 'manual', headers: { cookie: who } })).status;
+  assert.equal(await adminPage(''), 302);
+  for (const code of ['BADGE_ADMIN', 'SKIDMONS_OWNER', 'VALUE_TEAM']) {
+    assert.deepEqual((await set(c.id, code, true)).body.admin_badges, [code]);
+    assert.deepEqual((await c('GET', '/api/admin/me')).body.badges, [code]);
+    await set(c.id, code, false);
+    assert.equal((await c('GET', '/api/admin/me')).status, 403);
+  }
+  for (const code of ['constructor', 'is_verified', '', null]) assert.equal((await set(c.id, code, true)).status, 400);
+  assert.equal((await set(c.id, 'VALUE_TEAM', 1)).status, 400);
+  assert.equal((await set(99999, 'VALUE_TEAM', true)).status, 404);
+
+  const added = (await c('POST', '/api/players/add', { username: 'not_joined' })).body.id;
+  assert.equal((await set(added, 'VALUE_TEAM', true)).status, 409); // registering that name would inherit the panel
+
+  await set(boss.id, 'BADGE_ADMIN', false);
+  await set(boss.id, 'VALUE_TEAM', false);
+  assert.equal((await set(boss.id, 'SKIDMONS_OWNER', false)).status, 409);
+  await ensureAdmin(); // a restart gives the owner all three back
+  assert.equal((await boss('GET', '/api/admin/me')).body.badges.length, 3);
+});
+
+test('hand-set totals: any whole number, survive a login, move with the vault, recalculate drops them', async () => {
+  const boss = await loginBoss();
+  const c = await join('setty');
+  const item = give(c.id, 9); // 1,200 value, 1,080 RAP
+  const set = (id, value, rap) => boss('POST', `/api/admin/player/${id}/set-value`, { value, rap });
+  const now = async (id = c.id) => { const { user } = await profile(c, id); return [user.value, user.rap]; };
+  for (const pair of [[-500, 0], [1e15, -1e15], [0, 7], [9000, 8000]]) {
+    assert.equal((await set(c.id, ...pair)).status, 200);
+    assert.deepEqual(await now(), pair);
+  }
+  const { history } = await profile(c, c.id);
+  assert.deepEqual(history.slice(-4).map((h) => h.value), [-500, 1e15, 0, 9000]);
+  for (const bad of [1.5, '5', null, 1e16, undefined]) assert.equal((await set(c.id, bad, 1)).status, 400);
+  assert.equal((await set(99999, 1, 1)).status, 404);
+
+  await client()('POST', '/api/login', { username: 'setty', password: 'password1' });
+  assert.deepEqual(await now(), [9000, 8000]);
+  await c('POST', '/api/sell', { inventory_id: item });
+  assert.deepEqual(await now(), [7800, 6920]);
+  assert.equal((await boss('GET', '/api/admin/players?q=SETTY')).body[0].is_manual, 1);
+
+  const added = (await c('POST', '/api/players/add', { username: 'claim_me' })).body.id;
+  await set(added, 1e15, 1);
+  const board = (await c('GET', '/api/leaderboard/value')).body;
+  assert.equal(board.some((u) => u.id === added), false);
+  assert.equal((await profile(c, board[0].id)).user.rank, 1); // added pages do not push anyone down
+  const claimer = await join('claim_me');
+  assert.deepEqual(await now(claimer.id), [0, 0]);
+
+  await boss('POST', '/api/admin/recalculate-values', {});
+  assert.deepEqual(await now(), [0, 0]);
+});
+
+test('Skidmon edits: totals follow, tags show, odd prices cannot mint shards, empty rarities still roll', async () => {
+  const boss = await loginBoss();
+  const c = await join('market');
+  const before = sql('SELECT * FROM skidmons').all();
+  const edit = (id, body) => boss('POST', `/api/admin/skidmon/${id}`, body);
+  const item = give(c.id, 8);
+
+  const { body } = await edit(8, { base_value: -300, rap_value: 1e12, is_rare: true, is_projected: true });
+  assert.deepEqual([body.base_value, body.rap_value, body.is_rare, body.is_projected, body.rarity], [-300, 1e12, 1, 1, 'Epic']);
+  const { user, inventory, showcase } = await profile(c, c.id);
+  assert.deepEqual([user.value, user.rap, inventory[0].is_rare, showcase.is_projected], [-300, 1e12, 1, 1]);
+  await c('POST', '/api/trade-ads', { offer_items: [item], want_skidmons: [8] });
+  const ad = (await c('GET', `/api/trade-ads?user=${c.id}`)).body[0];
+  assert.deepEqual([ad.offer_items[0].is_projected, ad.want_skidmons[0].is_rare], [1, 1]);
+
+  const shards = async () => (await c('GET', '/api/me')).body.shards;
+  assert.equal((await c('POST', '/api/buy', { skidmon_id: 8 })).status, 409);
+  await c('POST', '/api/sell', { inventory_id: item });
+  assert.equal(await shards(), 1000);
+
+  for (const bad of [{ base_value: 1.5 }, { rap_value: 1e13 }, { rarity: 'Ultra' }, { is_rare: 'yes' }, { drop_weight: -1 }, { base_value: null }]) assert.equal((await edit(8, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await edit(999, {})).status, 404);
+
+  for (const s of before) await edit(s.id, { drop_weight: s.id === 12 ? 3 : 0 });
+  assert.deepEqual((await c('GET', '/api/index')).body.odds, [{ rarity: 'Mythical', percent: 100 }]);
+  assert.equal((await c('POST', '/api/roll', {})).body.skidmon.id, 12);
+  await edit(12, { drop_weight: 0 });
+  assert.equal((await c('POST', '/api/roll', {})).status, 409);
+  assert.equal(await shards(), 900); // a closed roll costs nothing
+
+  for (const s of before) await edit(s.id, { base_value: s.base_value, rap_value: s.rap_value, is_rare: 0, is_projected: 0, drop_weight: 1 });
+});
+
+test('an older database gains the new columns once and its admin keeps access', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'skidmons-')), 'old.db');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT, value INTEGER, rap INTEGER, is_admin INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO users VALUES (1, 'boss', 'x', 5, 5, 1), (2, 'pal', 'x', 5, 5, 0)`);
+  old.close();
+  const load = () => {
+    process.env.DB_PATH = file;
+    const id = require.resolve('../database');
+    const kept = require.cache[id];
+    delete require.cache[id];
+    try { return require('../database').db; } finally { require.cache[id] = kept; }
+  };
+  load().close();
+  const db = load();
+  assert.deepEqual(db.prepare('SELECT is_badge_admin + is_skidmons_owner + is_value_team AS n FROM users ORDER BY id').all().map((r) => r.n), [3, 0]);
+  assert.equal(db.prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'is_admin'").get(), undefined);
+  db.close();
+  fs.rmSync(path.dirname(file), { recursive: true });
 });
