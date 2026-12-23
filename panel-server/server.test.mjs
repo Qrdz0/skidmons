@@ -1,8 +1,9 @@
 // Checks a local copy of the password server, never the live one. In this folder:
-//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev
+//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev --var DISCORD_WEBHOOK:http://127.0.0.1:8799/
 //   node server.test.mjs owner.txt
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 
 const SERVER = 'http://127.0.0.1:8787/';
 const owner = readFileSync(process.argv[2], 'utf8').trim();
@@ -10,6 +11,10 @@ const ask = async (password, action, body = {}, method = 'POST') => {
   const r = await fetch(SERVER + action, { method, headers: password ? { Authorization: `Bearer ${password}` } : {}, body: method === 'POST' ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined });
   return { status: r.status, cors: r.headers.get('access-control-allow-origin'), ...{ data: await r.json() } };
 };
+// stands in for Discord
+const posts = [];
+let discordStatus = 204;
+const discord = createServer(async (req, res) => { let text = ''; for await (const part of req) text += part; posts.push(JSON.parse(text)); res.writeHead(discordStatus).end(); }).listen(8799, '127.0.0.1');
 const refused = async (status, ...args) => assert.strictEqual((await ask(...args)).status, status, JSON.stringify(args.slice(1)));
 
 // nobody gets in without a password
@@ -32,9 +37,30 @@ assert.deepStrictEqual([saved.values[900001], saved.values[900002], saved.tags[9
 const open = await ask('', 'values.json', {}, 'GET');
 assert.deepStrictEqual([open.data[900001], open.cors], [1500, '*']);
 
+// each changed value makes one card with its note, and nothing else does
+assert.strictEqual(saved.discord, true);
+assert.deepStrictEqual([posts.length, posts[0].embeds.length, posts[0].allowed_mentions], [1, 2, { parse: [] }]);
+assert.match(posts[0].embeds[0].description, /^\*\*\[Item 900001\]\(https:\/\/skidmons\.xyz\/item\?id=900001\)\*\* value has been added!\n\n\*\*Value\*\*\n• — → 1,500\n\*\*Note\*\*\n• —$/);
+assert.strictEqual((await ask(ana, 'save', { values: { 900001: 1500 }, tags: { 900001: ['rare'] }, note: 'same value' })).data.discord, undefined);
+assert.strictEqual(posts.length, 1);
+await ask(ana, 'save', { values: { 900001: 1200 }, note: ' dropped, see [this](https://x.test) **now** ' });
+assert.match(posts[1].embeds[0].description, /has been lowered![^]*1,500 → 1,200[^]*• dropped, see \\\[this\\\]\(https:\/\/x\.test\) \\\*\\\*now\\\*\\\*$/);
+const number = (post) => Number(post.embeds.at(-1).footer.text.match(/^Skidmons · Change #(\d+)$/)[1]);
+assert.strictEqual(number(posts[1]), number(posts[0]) + 1);
+discordStatus = 500; // the value is still saved when Discord is down
+const down = (await ask(ana, 'save', { values: { 900001: 1500 } })).data;
+assert.deepStrictEqual([down.discord, down.values[900001]], [false, 1500]);
+discordStatus = 204;
+await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [910001 + i, 5])) });
+assert.deepStrictEqual(posts.slice(-2).map((p) => p.embeds.length), [10, 2]);
+await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [910001 + i, null])) });
+assert.match(posts.at(-1).embeds[0].description, /has been removed![^]*5 → —/);
+const sent = posts.length;
+
 // bad saves are refused whole
-for (const body of [{ values: { 900001: -5 } }, { values: { 900001: 1.5 } }, { values: { 900001: '7' } }, { values: { x: 1 } }, { values: [] }, { tags: { 900001: ['hot'] } }, { tags: { 900001: 'rare' } }, { values: { 900002: 9, 900001: 1e15 } }, '[]', 'nope', 'null']) await refused(400, ana, 'save', body);
+for (const body of [{ values: { 900001: -5 } }, { values: { 900001: 1.5 } }, { values: { 900001: '7' } }, { values: { x: 1 } }, { values: [] }, { tags: { 900001: ['hot'] } }, { tags: { 900001: 'rare' } }, { values: { 900002: 9, 900001: 1e15 } }, { values: { 900002: 9 }, note: 5 }, { values: { 900002: 9 }, note: 'x'.repeat(301) }, '[]', 'nope', 'null']) await refused(400, ana, 'save', body);
 await refused(413, ana, 'save', 'x'.repeat(60_000));
+assert.strictEqual(posts.length, sent);
 assert.strictEqual((await ask(ana, 'login')).data.values[900002], 0);
 await ask(ana, 'save', { values: { 900001: null, 900002: null }, tags: { 900001: [] } });
 const after = (await ask(ana, 'login')).data;
@@ -55,4 +81,5 @@ assert((await ask('', 'team.json', {}, 'GET')).data.includes(900001));
 await ask(owner, 'badge', { id: 900001, on: false });
 assert(!(await ask('', 'team.json', {}, 'GET')).data.includes(900001));
 await refused(400, owner, 'badge', { id: '1; DROP', on: true });
+discord.close();
 console.log('server ok');

@@ -34,6 +34,7 @@ button:disabled { opacity: .5; cursor: default; }
 #items .tags input { width: 20px; height: 20px; accent-color: #e12f32; }
 #items input[aria-invalid=true] { border-color: #f0b429; }
 .bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; padding: 12px 0; background: #1b1f26; border-top: 1px solid #353c48; }
+#why { flex: 1 1 100%; }
 #status { flex: 1 1 200px; font-size: 14px; }
 .add { display: flex; gap: 8px; }
 .add button { flex: none; }

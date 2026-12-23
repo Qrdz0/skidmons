@@ -8,8 +8,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Value Team Panel | Skidmons</title>
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="stylesheet" href="/panel.css?v=11515675">
-  <script type="module" src="/panel.js?v=e965b6a1"></script>
+  <link rel="stylesheet" href="/panel.css?v=ee5a1896">
+  <script type="module" src="/panel.js?v=bfe94016"></script>
 </head>
 <body>
   <header><a href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a><span id="who">Value Team Panel</span></header>
@@ -46,7 +46,7 @@
       <input id="search" type="search" placeholder="Search items" aria-label="Search items">
       <p id="count" class="note" role="status"></p>
       <ul id="items"></ul>
-      <div class="bar"><span id="status" role="status">No changes</span><button type="button" id="undo" class="quiet" disabled>Undo all</button><button type="button" id="save" disabled>Save changes</button></div>
+      <div class="bar"><div id="why" hidden><label for="note">Note for the Discord post (optional)</label><input id="note" maxlength="300" autocomplete="off" placeholder="Why the value changed"></div><span id="status" role="status">No changes</span><button type="button" id="undo" class="quiet" disabled>Undo all</button><button type="button" id="save" disabled>Save changes</button></div>
     </section>
   </main>
 </body>

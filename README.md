@@ -11,6 +11,7 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `panel.html` — Value Team panel: item values, Rare and Projected. The owner also makes passwords and gives badges there.
 - `panel-server/` — the password server behind it, a Cloudflare Worker with a D1 database. It keeps only a hash of each
   password. Deploy: `npx wrangler deploy` in that folder. Lost the owner password: `node make-owner.mjs <file>` makes a new one.
+  Each value change is posted to the Discord webhook in its `DISCORD_WEBHOOK` secret (`npx wrangler secret put DISCORD_WEBHOOK`). Never commit that address.
   Checks: `node panel.test.mjs` and `panel-server/server.test.mjs`.
 
 ## Data

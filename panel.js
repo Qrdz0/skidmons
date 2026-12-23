@@ -26,7 +26,7 @@ const changed = () => new Set([...values.edits.keys(), ...tags.edits.keys()]).si
 async function ask(action, body = {}) {
   let r;
   try {
-    r = await fetch(SERVER + action, { method: 'POST', headers: { Authorization: `Bearer ${password}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
+    r = await fetch(SERVER + action, { method: 'POST', headers: { Authorization: `Bearer ${password}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
   } catch { throw new Error('Could not reach the password server. Check your connection and try again'); }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `The password server had a problem (${r.status}). Try again in a minute`);
@@ -113,6 +113,7 @@ function showStatus(message) {
   const count = changed();
   const bad = [...values.edits.values()].filter((v) => v === undefined).length;
   $('status').textContent = message ?? (bad ? 'Values must be whole numbers, like 1,200' : count ? `${count} unsaved ${count === 1 ? 'item' : 'items'}` : 'No changes');
+  $('why').hidden = !values.edits.size;
   $('undo').disabled = !count;
   $('save').disabled = !count || bad > 0;
 }
@@ -121,12 +122,13 @@ async function save() {
   $('editor').inert = true;
   showStatus('Saving');
   try {
-    const data = await ask('save', { values: Object.fromEntries(values.edits), tags: Object.fromEntries([...tags.edits].map(([id, list]) => [id, list ?? []])) });
+    const data = await ask('save', { values: Object.fromEntries(values.edits), tags: Object.fromEntries([...tags.edits].map(([id, list]) => [id, list ?? []])), note: $('note').value });
     for (const store of [values, tags]) store.edits.clear();
     values.saved = data.values;
     tags.saved = data.tags;
+    $('note').value = '';
     showItems();
-    showStatus('Saved. Items update in about a minute, ranks and totals within the hour');
+    showStatus(`${data.discord === false ? 'Saved, but Discord did not take the post.' : data.discord ? 'Saved and posted to Discord.' : 'Saved.'} Items update in about a minute, ranks and totals within the hour`);
   } catch (err) {
     showStatus();
     $('status').textContent = err.message;
@@ -186,7 +188,7 @@ if (globalThis.document) {
   });
   $('copy').addEventListener('click', () => navigator.clipboard.writeText($('password').textContent).then(() => { $('passwords-status').textContent = 'Copied. Send it in a private message'; }, () => { $('passwords-status').textContent = 'Could not copy. Select the password and copy it yourself'; }));
   $('search').addEventListener('input', showItems);
-  $('undo').addEventListener('click', () => { values.edits.clear(); tags.edits.clear(); showItems(); showStatus(); });
+  $('undo').addEventListener('click', () => { values.edits.clear(); tags.edits.clear(); $('note').value = ''; showItems(); showStatus(); });
   $('save').addEventListener('click', save);
   addEventListener('beforeunload', (e) => { if (changed()) e.preventDefault(); });
 }
