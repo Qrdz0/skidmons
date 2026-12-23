@@ -766,7 +766,7 @@
       'player': function () { renderPlayer(new URLSearchParams(location.search).get('id')); },
       'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.'); },
       'halloffame': function () { placeholder('Hall of Fame', 'The Hall of Fame is being built. Check back soon.'); },
-      'rolibadges': renderBadges,
+      'skidmonsbadges': renderBadges, 'rolibadges': renderBadges, // the old address still works
       'tradecalculator': renderTradeCalc,
       'deals': renderDeals,
       'verify': renderVerify,

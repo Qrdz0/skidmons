@@ -13,12 +13,12 @@
   <link href="/site.webmanifest" rel="manifest"/>
   <link color="#d9383a" href="/safari-pinned-tab.svg" rel="mask-icon"/>
   <!-- embed -->
-  <link href="https://skidmons.xyz/promotionrates" rel="canonical"/>
+  <link href="https://skidmons.xyz/skidmonsbadges" rel="canonical"/>
   <meta content="Skidmons is a Roskid trading website with item values, RAP, deals, a trade calculator, player profiles and a leaderboard." name="description"/>
-  <meta content="Promotion Rates | Skidmons" property="og:title"/>
+  <meta content="Skidmons Badges | Skidmons" property="og:title"/>
   <meta content="Skidmons is a Roskid trading website with item values, RAP, deals, a trade calculator, player profiles and a leaderboard." property="og:description"/>
   <meta content="website" property="og:type"/>
-  <meta content="https://skidmons.xyz/promotionrates" property="og:url"/>
+  <meta content="https://skidmons.xyz/skidmonsbadges" property="og:url"/>
   <meta content="Skidmons" property="og:site_name"/>
   <meta content="https://skidmons.xyz/images/skidmons-embed.png" property="og:image"/>
   <meta content="image/png" property="og:image:type"/>
@@ -27,7 +27,7 @@
   <meta content="Skidmons, Roskid trading website" property="og:image:alt"/>
   <meta content="summary_large_image" name="twitter:card"/>
   <!-- /embed -->
-  <title>skidmons | Promotion Rates</title>
+  <title>skidmons | Skidmons Badges</title>
   
   <!-- skidmons: removed ad/tracking script -->
   
@@ -115,9 +115,6 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
   </script>
   <script defer="">
    function fetch_player_thumbnails(e,t,a){var r="userIds="+e.filter((t,a)=>e.indexOf(t)===a).sort(function(t,a){return t-a}).slice(0,99);let s;switch(t){case"avatar":s="avatar";break;case"avatarbust":s="avatarbust";break;default:return}t=`https://thumbnails.rolimons.com/${s}?${r}&size=`+(a?"420x420":"150x150");return $.getJSON(t,{}).fail(function(){console.warn("Player thumbnail fetch failed")})}function update_dom_thumbnail_elements(t,e){let r=t.thumbnails,s=!1;$(`[${e}]`).each(function(){var t,a=$(this).attr(e).toString();a in r&&"Completed"===r[a].state&&"string"==typeof r[a].url&&r[a].url.startsWith("https://tr.rbxcdn.com/")&&($(this).removeAttr(e),void 0!==(t=$(this).attr("data-add-lazyload"))&&!1!==t?($(this).attr("data-src",r[a].url),$(this).addClass("lazyload"),s=!0):$(this).attr("src",r[a].url))}),s&&lazyload()}function update_player_thumbnails(){let t=[],a=[],e=[],r=[];$("[data-fetch-player-avatar-sm]").each(function(){t.push($(this).attr("data-fetch-player-avatar-sm"))}),$("[data-fetch-player-avatar-bust-sm]").each(function(){a.push($(this).attr("data-fetch-player-avatar-bust-sm"))}),$("[data-fetch-player-avatar-lg]").each(function(){e.push($(this).attr("data-fetch-player-avatar-lg"))}),$("[data-fetch-player-avatar-bust-lg]").each(function(){r.push($(this).attr("data-fetch-player-avatar-bust-lg"))}),0<t.length&&$.when(fetch_player_thumbnails(t,"avatar",!1)).done(function(t){!0===t.success&&Object.prototype.hasOwnProperty.call(t,"thumbnails")&&update_dom_thumbnail_elements(t,"data-fetch-player-avatar-sm")}),0<a.length&&$.when(fetch_player_thumbnails(a,"avatarbust",!1)).done(function(t){!0===t.success&&Object.prototype.hasOwnProperty.call(t,"thumbnails")&&update_dom_thumbnail_elements(t,"data-fetch-player-avatar-bust-sm")}),0<e.length&&$.when(fetch_player_thumbnails(e,"avatar",!0)).done(function(t){!0===t.success&&Object.prototype.hasOwnProperty.call(t,"thumbnails")&&update_dom_thumbnail_elements(t,"data-fetch-player-avatar-lg")}),0<r.length&&$.when(fetch_player_thumbnails(r,"avatarbust",!0)).done(function(t){!0===t.success&&Object.prototype.hasOwnProperty.call(t,"thumbnails")&&update_dom_thumbnail_elements(t,"data-fetch-player-avatar-bust-lg")})}
-  </script>
-  <script defer="">
-   var mixitup;let global_player_search_mixer,global_item_search_mixer,global_game_search_mixer,global_group_search_mixer,global_search_initialized=!1,GLOBAL_SEARCH_TYPE_ITEMS=1,global_search_item_details=null,global_search_display_items_array=[],global_search_all_items_array=[],global_search_game_details=null,global_search_display_games_array=[],global_search_all_games_array=[],global_search_game_details_fetching=!1,global_search_group_details_fetched=!1,global_search_player_list_api_response={},global_search_groups_list_api_response={},global_search_input_delay=400,global_item_search_display_count=15,global_player_search_display_count=15,global_game_search_display_count=15,global_group_search_display_count=15,global_item_search_string="",global_player_search_string="",global_game_search_string="",global_group_search_string="",previous_global_player_search_string="",previous_global_group_search_string="",global_search_string_length_min=3,global_search_string_length_max=22,global_group_search_string_length_min=1,global_group_search_string_length_max=20;function recalculate_global_search_display_counts(){let a,e,_,l;l=850<=window.innerWidth?(a=15,e=15,_=15):680<=window.innerWidth?(a=12,e=12,_=12):550<=window.innerWidth?(a=12,e=12,_=12):430<=window.innerWidth?(a=12,e=12,_=12):(window.innerWidth,a=12,e=12,_=12),global_item_search_display_count!=a&&(global_item_search_display_count=a,global_item_search_filter_control_handler()),global_player_search_display_count!=e&&(global_player_search_display_count=e,do_global_player_search_mixer()),global_game_search_display_count!=_&&(global_game_search_display_count=_,global_game_search_filter_control_handler()),global_group_search_display_count!=l&&(global_group_search_display_count=l,do_global_group_search_mixer())}function init_global_search_once(){global_search_initialized||($("#global_item_search_textbox").val(global_item_search_string),$("#global_player_search_textbox").val(global_player_search_string),$("#global_game_search_textbox").val(global_game_search_string),$("#global_group_search_textbox").val(global_group_search_string),global_item_search_mixer=mixitup(document.querySelector('[data-ref="global_item_search_mix_container"]'),{selectors:{target:'[data-ref="item"]'},layout:{siblingAfter:document.querySelector('[data-ref="first-gap-global-item-search"]')},data:{uidKey:"key"},animation:{enable:!1,duration:250},render:{target:function(a){var e=a.projected?'<div class="global_item_search_system_item_tag_icon global_item_search_projected_tag_icon" data-toggle="tooltip" title="Projected"></div>':"";return'<div class="shadow_md_35 shift_up_md pb-2 mb-3 global_item_search_mix_item" data-ref="item" style="background-color: #30363c;">'+`<a href="${a.url}">`+`<div><h6 class="global_item_search_title px-2 text-light my-1 text-truncate" title="${a.name}">${a.name}</h6></div>`+'<div class="position-relative std_item_card_img_bkgnd_gradient text-center px-2">'+`<div class="global_item_search_system_item_tag_container">${a.rare?'<div class="global_item_search_system_item_tag_icon global_item_search_rare_tag_icon" data-toggle="tooltip" title="Rare"></div>':""}${a.hyped?'<div class="global_item_search_system_item_tag_icon global_item_search_hyped_tag_icon" data-toggle="tooltip" title="Hyped"></div>':""}${e}</div>`+`<img class="global_item_search_image" src="${a.thumbnail_sm}" height="100" width="100" alt="Item Thumbnail">`+'</div><div class="px-2 pt-1"><div class="d-flex justify-content-between"><div class="global_item_search_stat_header text-muted">RAP</div>'+`<div class="global_item_search_stat_data text-light text-truncate">${a.display_rap}</div>`+'</div><div class="d-flex justify-content-between"><div class="global_item_search_stat_header text-muted">Value</div>'+`<div class="global_item_search_stat_data text-light text-truncate">${a.display_value}</div>`+"</div></div></a></div>"}}}),global_player_search_mixer=mixitup(document.querySelector('[data-ref="global_player_search_mix_container"]'),{selectors:{target:'[data-ref="player"]'},layout:{siblingAfter:document.querySelector('[data-ref="first-gap-global-player-search"]')},data:{uidKey:"player_id"},animation:{enable:!1,duration:250},render:{target:function(a){return'<div class="mb-3 shadow_md_35 shift_up_md global_player_search_mix_item" data-ref="player" style="background-color: #30363c;">'+`<a href="/player/${a.player_id}">`+`<div><h6 class="px-2 global_item_search_title text-light my-1 text-truncate" title="${a.player_name}">${a.player_name}</h6></div>`+'<div class="std_item_card_img_bkgnd_gradient text-center border-top border-dark py-4">'+`<img class="global_player_search_image d-block-inline" src="/images/transparent-square-110.png" data-fetch-player-avatar-sm="${a.player_id}" data-add-lazyload height="150" width="150" alt="Player Thumbnail">`+"</div></a></div>"}}}),global_game_search_mixer=mixitup(document.querySelector('[data-ref="global_game_search_mix_container"]'),{selectors:{target:'[data-ref="item"]'},layout:{siblingAfter:document.querySelector('[data-ref="first-gap-global-game-search"]')},data:{uidKey:"id"},animation:{enable:!1,duration:250},render:{target:function(a){return'<div class="shadow_md_35 shift_up_md pb-1 mb-3 global_game_search_mix_item" data-ref="item" style="background-color: #30363c;">'+`<a href="${a.url}">`+`<div><h6 class="global_game_search_title px-2 text-light my-1 text-truncate" title="${a.name}">${a.name}</h6></div>`+'<div class="std_item_card_img_bkgnd_gradient text-center">'+`<img class="global_game_search_image" src="${a.icon_url}" height="150" width="150" alt="Game Icon">`+'</div><div class="px-2 pt-1"><div class="d-flex justify-content-between"><div class="global_game_search_stat_header text-muted">Players</div>'+`<div class="global_game_search_stat_data text-light text-truncate">${global_search_number_to_string_with_commas(a.players)}</div>`+"</div></div></a></div>"}}}),global_group_search_mixer=mixitup(document.querySelector('[data-ref="global_group_search_mix_container"]'),{selectors:{target:'[data-ref="item"]'},layout:{siblingAfter:document.querySelector('[data-ref="first-gap-global-group-search"]')},data:{uidKey:"id"},animation:{enable:!1},render:{target:function(a){return'<div class="shadow_md_35 shift_up_md pb-1 mb-3 global_group_search_mix_item" data-ref="item" style="background-color: #30363c;">'+`<a href="${a.url}">`+`<div><h6 class="global_group_search_title px-2 text-light my-1 text-truncate" title="${a.name}">${a.name}</h6></div>`+'<div class="std_item_card_img_bkgnd_gradient text-center">'+`<img class="global_group_search_image" src="${a.icon_url}" height="150" width="150" alt="Group Icon">`+'</div><div class="px-2 pt-1"><div class="d-flex justify-content-between"><div class="global_group_search_stat_header text-muted">Members</div>'+`<div class="global_group_search_stat_data text-light text-truncate">${global_search_number_to_string_with_commas(a.member_count)}</div>`+"</div></div></a></div>"}}}),global_search_initialized=!0,recalculate_global_search_display_counts(),$("#global_player_search_textbox").on("keyup change",function(){global_player_search_string=$(this).val().trim(),handle_global_player_search_string_change()}),$("#global_player_search_textbox_clear").click(function(){$("#global_player_search_textbox").val(""),global_player_search_string="",handle_global_player_search_string_change(),document.getElementById("global_player_search_textbox").focus()}),$('#search_modal a[data-toggle="tab"]').on("shown.bs.tab",function(a){a=$(a.target).attr("href");"#global_items_search_tab_pane"==a&&document.getElementById("global_item_search_textbox").focus(),"#global_players_search_tab_pane"==a&&(global_player_search_string=$("#global_player_search_textbox").val(),handle_global_player_search_string_change(),document.getElementById("global_player_search_textbox").focus()),"#global_games_search_tab_pane"==a&&(global_search_game_details||global_game_search_details_fetch(),global_game_search_string=$("#global_game_search_textbox").val(),document.getElementById("global_game_search_textbox").focus()),"#global_groups_search_tab_pane"==a&&(global_search_group_details_fetched||(global_group_search_details_fetch(!0),global_search_group_details_fetched=!0),global_group_search_string=$("#global_group_search_textbox").val(),document.getElementById("global_group_search_textbox").focus())}),$("#global_item_search_textbox").on("keyup change",function(){global_item_search_string=$(this).val().trim(),global_item_search_filter_control_handler()}),$("#global_item_search_textbox_clear").click(function(){$("#global_item_search_textbox").val(""),global_item_search_string="",global_item_search_filter_control_handler(),$("#global_item_search_textbox").focus()}),$("#global_game_search_textbox").on("keyup change",function(){global_game_search_string=$(this).val().trim(),global_game_search_filter_control_handler()}),$("#global_game_search_textbox_clear").click(function(){$("#global_game_search_textbox").val(""),global_game_search_string="",global_game_search_filter_control_handler(),$("#global_game_search_textbox").focus()}),$("#global_group_search_textbox").on("keyup change",function(){global_group_search_string=$(this).val().trim(),handle_global_group_search_string_change()}),$("#global_group_search_textbox_clear").click(function(){$("#global_group_search_textbox").val(""),global_group_search_string="",handle_global_group_search_string_change(),$("#global_group_search_textbox").focus()}),$("#global_item_search_textbox,#global_player_search_textbox,#global_game_search_textbox,#global_group_search_textbox").on("keydown",function(e){var a,_,l;"Tab"!==e.key||e.ctrlKey||e.altKey||e.metaKey||(e.preventDefault(),-1!==(_=(a=[{textbox_id:"global_item_search_textbox",tab_selector:'a[href="#global_items_search_tab_pane"]'},{textbox_id:"global_player_search_textbox",tab_selector:'a[href="#global_players_search_tab_pane"]'},{textbox_id:"global_game_search_textbox",tab_selector:'a[href="#global_games_search_tab_pane"]'},{textbox_id:"global_group_search_textbox",tab_selector:'a[href="#global_groups_search_tab_pane"]'}]).findIndex(function(a){return a.textbox_id===e.target.id}))&&(l=e.shiftKey?-1:1,$(a[(_+l+a.length)%a.length].tab_selector).tab("show")))}))}function show_global_search_modal(){init_global_search_once(),$("#search_modal").one("shown.bs.modal",function(){focus_active_global_search_textbox()}),$("#search_modal").modal("show"),global_search_item_details||global_item_search_details_fetch()}function focus_active_global_search_textbox(){var a=$('#search_modal a[data-toggle="tab"].active').attr("href");("#global_players_search_tab_pane"==a?document.getElementById("global_player_search_textbox"):"#global_games_search_tab_pane"==a?document.getElementById("global_game_search_textbox"):"#global_groups_search_tab_pane"==a?document.getElementById("global_group_search_textbox"):document.getElementById("global_item_search_textbox")).focus()}function do_global_player_search_mixer(){if(global_player_search_mixer&&Object.prototype.hasOwnProperty.call(global_search_player_list_api_response,"players")){var e=[],_=global_search_player_list_api_response.players;for(let a=0;a<_.length;++a)e.push({player_id:_[a][0],player_name:_[a][1]});global_player_search_mixer.dataset(e.slice(0,global_player_search_display_count)),update_player_thumbnails()}}function handle_global_player_search_string_change(){global_player_search_delay(global_search_fetch_search_result)}function global_search_fetch_search_result(){global_player_search_string.length<global_search_string_length_min||global_player_search_string.length>global_search_string_length_max?""!=previous_global_player_search_string&&(previous_global_player_search_string="",global_search_player_list_api_response={success:!0,result_count:0,players:[]},do_global_player_search_mixer()):global_search_is_search_string_content_valid(global_player_search_string)&&(global_player_search_string!=previous_global_player_search_string&&$.getJSON("https://api.rolimons.com/players/v1/playersearch",{searchstring:global_player_search_string},function(a){global_search_player_list_api_response=a,do_global_player_search_mixer()}),previous_global_player_search_string=global_player_search_string)}window.onresize=function(){global_search_initialized&&recalculate_global_search_display_counts()};let global_player_search_delay=globalSearchDelay(global_search_input_delay),global_group_search_delay=globalSearchDelay(global_search_input_delay);function globalSearchDelay(e){let _=0;return function(a){clearTimeout(_),_=setTimeout(a,e)}}function global_search_is_search_string_content_valid(e){for(let a=0;a<e.length;++a){var _=e.charCodeAt(a);if(!(47<_&&_<58||64<_&&_<91||96<_&&_<123||32==_||95==_||40==_||41==_||91==_||93==_))return!1}return!0}function global_item_search_filter_control_handler(){if(0!==global_search_all_items_array.length){var e=global_item_search_string.toLowerCase();global_search_display_items_array=[];for(let a=0;a<global_search_all_items_array.length;a++){var _=global_search_all_items_array[a];-1===_.name_lc.indexOf(e)&&-1===_.acronym_lc.indexOf(e)||global_search_display_items_array.push(_)}global_search_display_items_array.sort(global_search_sorter("default_value",GLOBAL_SEARCH_TYPE_ITEMS)),do_global_item_search_mixer()}}function do_global_item_search_mixer(){global_item_search_mixer&&global_item_search_mixer.dataset(global_search_display_items_array.slice(0,global_item_search_display_count))}function global_item_search_details_fetch(){$.when($.getJSON("https://api.rolimons.com/items/v3/itemdetails"),$.getJSON("https://api.rolimons.com/itemthumbs/v2/thumbssm")).done(function(a,e){a=a[0],e=e[0];global_search_item_details={},global_search_all_items_array=[],global_item_search_add_items(a.assets,1,e.assets),global_item_search_add_items(a.bundles,2,e.bundles),global_item_search_filter_control_handler()})}function global_item_search_add_items(a,e,_){if(null!=a){var l,r=2===e?"bundle:":"asset:",t=2===e?"/bundle/":"/item/";for(l in a){var s=r+l.toString(),o=a[l],i=o[0].trim(),g=o[1].trim(),c=o[2],n=null==c?"-":global_search_number_to_string_with_commas(c),h=0<o[3]?o[3]:"-",b=0<o[3]?global_search_number_to_string_with_commas(o[3]):"-",m=o[4],d=null==_||null==_[l]?"/images/transparent-square-110.png":_[l];global_search_item_details[s]=o,global_search_all_items_array.push({key:s,id:parseInt(l,10),item_type:e,name:i,name_lc:i.toLowerCase(),acronym:g,acronym_lc:g.toLowerCase(),url:t+l,rap:c,display_rap:n,value:h,display_value:b,default_value:m,projected:1==o[7],rare:1==o[8],thumbnail_sm:d})}}}function global_game_search_filter_control_handler(){if(0!==global_search_all_games_array.length){var e=global_game_search_string.trim().toLowerCase();global_search_display_games_array=[];for(let a=0;a<global_search_all_games_array.length;++a){var _=global_search_all_games_array[a];if((""===e||-1!==_.name_lc.indexOf(e))&&(global_search_display_games_array.push(_),global_search_display_games_array.length>=global_game_search_display_count))break}do_global_game_search_mixer()}}function do_global_game_search_mixer(){global_game_search_mixer&&global_game_search_mixer.dataset(global_search_display_games_array.slice(0,global_game_search_display_count))}function global_game_search_details_fetch(){global_search_game_details||global_search_game_details_fetching||(global_search_game_details_fetching=!0,$.getJSON("https://api.rolimons.com/games/v1/gamelist",{},function(a){for(var e in global_search_game_details=a.games,global_search_all_games_array=[],global_search_game_details){var _=global_search_game_details[e][0].trim();global_search_all_games_array.push({id:parseInt(e,10),name:_,name_lc:_.toLowerCase(),url:"/game/"+e,players:global_search_game_details[e][1],icon_url:global_search_game_details[e][2]})}global_search_all_games_array.sort(function(a,e){return e.players===a.players?a.id-e.id:e.players-a.players}),global_game_search_filter_control_handler()}).always(function(){global_search_game_details_fetching=!1}))}function do_global_group_search_mixer(){if(global_group_search_mixer&&Object.prototype.hasOwnProperty.call(global_search_groups_list_api_response,"groups")){var e=[],_=global_search_groups_list_api_response.groups;for(let a=0;a<_.length;++a){var l=_[a];e.push({id:l[0],name:l[1],member_count:l[5],url:"/group/"+l[0],icon_url:l[6]})}e.sort(function(a,e){return e.member_count-a.member_count}),global_group_search_mixer.dataset(e.slice(0,global_group_search_display_count))}}function handle_global_group_search_string_change(){global_group_search_delay(global_group_search_details_fetch)}function global_group_search_details_fetch(a=!1){let e=a?!0:!1;!e&&(global_group_search_string.length<global_group_search_string_length_min||global_group_search_string.length>global_group_search_string_length_max)?""!=previous_global_group_search_string&&(previous_global_group_search_string="",global_search_groups_list_api_response={success:!0,result_count:0,groups:[]},do_global_group_search_mixer()):((e=global_group_search_string!=previous_global_group_search_string?!0:e)&&$.getJSON("https://api.rolimons.com/groups/v1/groupsearch",{searchstring:global_group_search_string},function(a){global_search_groups_list_api_response=a,do_global_group_search_mixer()}),previous_global_group_search_string=global_group_search_string)}var global_search_sorter=function(t,s){return function(a,e){var _=global_item_search_string.toLowerCase();if(s===GLOBAL_SEARCH_TYPE_ITEMS&&""!==_){var l=a.acronym_lc===_,r=e.acronym_lc===_;if(l&&!r)return-1;if(!l&&r)return 1;var l=a.name_lc===_,r=e.name_lc===_;if(l&&!r)return-1;if(!l&&r)return 1}return e[t]==a[t]?a.id-e.id:((_=parseInt(a[t].toString().split(",").join("")))<(l=parseInt(e[t].toString().split(",").join(""))))-(l<_)}};function global_search_number_to_string_with_commas(a){return a<1e3?null==a?"-":a.toString():a.toString().replace(/\B(?=(\d{3})+(?!\d))/g,",")}
   </script>
   <script defer="">
    var Swal,mixitup,mixer,search_string="",last_search_string=search_string,player_list_api_response={},search_input_delay=600,search_string_length_min=3,search_string_length_max=20,group_display_count_max=15,animation_duration_ms=250;function recalculate_item_display_count(){var e=990<=window.innerWidth?15:770<=window.innerWidth?12:610<=window.innerWidth?9:(360<=window.innerWidth||490<=window.innerWidth||window.innerWidth,8);group_display_count_max!=e&&(group_display_count_max=e,do_mixer())}function do_mixer(){if(Object.prototype.hasOwnProperty.call(player_list_api_response,"players")){var a=[],r=player_list_api_response.players;for(let e=0;e<r.length;++e)a.push({player_id:r[e][0],player_name:r[e][1]});mixer.dataset(a.slice(0,group_display_count_max)),update_player_thumbnails()}}null!==localStorage.getItem("players_search_string")&&(search_string=JSON.parse(localStorage.getItem("players_search_string"))),window.onresize=recalculate_item_display_count,document.addEventListener("DOMContentLoaded",function(e){$("#player_search_textbox").val(search_string),$("#player_add_textbox").on("input",function(){update_add_player_button_state()}),init_control_handlers(),""!=search_string&&handle_search_string_change(),$(".btn").mouseup(function(){$(this).blur()}),recalculate_item_display_count(),init_mixer()});var group_grid_container=document.querySelector('[data-ref="mix_container"]'),first_gap=document.querySelector('[data-ref="first-gap"]');function init_mixer(){mixer=mixitup(group_grid_container,{selectors:{target:'[data-ref="player"]'},layout:{siblingAfter:first_gap},data:{uidKey:"player_id"},animation:{enable:!1,duration:animation_duration_ms},render:{target:function(e){return'<div class="mb-3 shadow_md_35 shift_up_md mix_item" data-ref="player" style="background-color: #30363c;">'+`<a href="/player/${e.player_id}">`+`<div><h6 class="px-2 text-light my-1 text-truncate" title="${e.player_name}">${e.player_name}</h6></div>`+'<div class="std_item_card_img_bkgnd_gradient text-center border-top border-dark py-1">'+`<img class="d-block-inline player-thumbnail" src="/images/transparent-square-110.png" height="150" width="150" data-fetch-player-avatar-sm=${e.player_id} data-add-lazyload="true" alt="Player Thumbnail">`+"</div></a></div>"}}})}function init_control_handlers(){$("#player_search_textbox").on("keyup change",function(){search_string=$(this).val().trim(),localStorage.setItem("players_search_string",JSON.stringify(search_string)),handle_search_string_change()}),$("#player_search_textbox_clear").click(function(){$("#player_search_textbox").val(""),search_string="",localStorage.setItem("players_search_string",JSON.stringify(search_string)),fetch_search_result(),$("#player_search_textbox").focus()})}function handle_search_string_change(){delay(fetch_search_result)}function fetch_search_result(){search_string.length<search_string_length_min||search_string.length>search_string_length_max?""!=last_search_string&&(player_list_api_response={success:!(last_search_string=""),result_count:0,players:[]},do_mixer()):is_search_string_content_valid(search_string)&&(search_string!=last_search_string&&$.getJSON("https://api.rolimons.com/players/v1/playersearch",{searchstring:search_string},function(e){player_list_api_response=e,do_mixer()}),last_search_string=search_string)}function add_player(){var e=$("#player_add_textbox").val().trim();$.ajax({url:"https://api.rolimons.com/players/v1/addplayerbyname",type:"POST",contentType:"application/json",data:JSON.stringify({player_name:e}),xhrFields:{withCredentials:!0},success:function(e,a,r){1==e.success?($("#add_player_modal").modal("hide"),Swal.fire({type:"success",background:"#22282b",title:'<span style="color: #ddd;">Success!</span>',html:'<span style="color: #ddd;">Player was added successfully!</span>'})):(Swal.fire({type:"warning",background:"#22282b",html:'<span style="color: #ddd;">An unexpected issue occurred</span>'}),console.log("Success attribute is false: ",e))},error:function(e,a,r){if(429===e.status)Swal.fire({type:"warning",background:"#22282b",html:'<span style="color: #ddd;">Too many player add requests, please try again later</span>'});else if(e.responseJSON&&e.responseJSON.code)switch(e.responseJSON.code){case 1:Swal.fire({type:"warning",background:"#22282b",html:'<span style="color: #ddd;">Invalid player name</span>'});break;case 2:Swal.fire({type:"error",background:"#22282b",html:'<span style="color: #ddd;">Invalid request</span>'});break;case 4:Swal.fire({type:"info",background:"#22282b",html:'<span style="color: #ddd;">You must verify your account before you can add players</span>'}),$("#verify_account_button_container").show();break;case 6:Swal.fire({type:"warning",background:"#22282b",html:'<span style="color: #ddd;">Too many player add requests, please try again later</span>'});break;case 9:Swal.fire({type:"error",background:"#22282b",html:'<span style="color: #ddd;">Service unavailable right now, please try again later</span>'});break;case 10:Swal.fire({type:"error",background:"#22282b",html:'<span style="color: #ddd;">Server error, please try again later</span>'});break;case 12:Swal.fire({type:"info",background:"#22282b",html:'<span style="color: #ddd;">Player already exists</span>'});break;case 1e3:Swal.fire({type:"error",background:"#22282b",html:`<span style="color: #ddd;">Couldn't communicate with Roblox</span>`});break;case 1001:Swal.fire({type:"error",background:"#22282b",html:'<span style="color: #ddd;">Error communicating with Roblox</span>'});break;case 1004:Swal.fire({type:"info",background:"#22282b",html:'<span style="color: #ddd;">Player not found</span>'});break;default:Swal.fire({type:"warning",background:"#22282b",html:'<span style="color: #ddd;">Unexpected error while adding player, please try again later</span>'})}else Swal.fire({type:"warning",background:"#22282b",html:`<span style="color: #ddd;">There was a network error, or you're sending too many player add requests. Try again later</span>`})}})}function update_add_player_button_state(){var a=$("#player_add_textbox").val();let r=!0;if(a.length<3)r=!1;else if(a.includes("  "))r=!1;else if(a.includes("__"))r=!1;else for(let e=0;e<a.length;++e){var t=a.charCodeAt(e);47<t&&t<58||64<t&&t<91||96<t&&t<123||32==t||95==t||40==t||41==t||91==t||93==t||(r=!1)}1==r?($("#player_add_button").prop("disabled",!1),$("#player_add_button").removeClass("btn-dark")):($("#player_add_button").prop("disabled",!0),$("#player_add_button").addClass("btn-dark"))}function is_search_string_content_valid(e){for(var a=0;a<e.length;++a){var r=e.charCodeAt(a);if(!(47<r&&r<58||64<r&&r<91||96<r&&r<123||32==r||95==r||40==r||41==r||91==r||93==r))return!1}return!0}var delay=makeDelay(search_input_delay);function makeDelay(a){var r=0;return function(e){clearTimeout(r),r=setTimeout(e,a)}}
@@ -209,6 +206,15 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
 #navbarSupportedContent .dropdown-menu {margin-top: 0px;}
 
 .global_search_tab_icon_svg {width: 1.8em; height: 1.8em; margin: 0 auto;}
+.skid_search_status {min-height: 24px; margin: 12px 0 8px; color: #b8bec4; font-size: 0.95em;}
+.skid_search_grid {display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); align-content: start; gap: 12px; min-height: 50vh; padding-bottom: 16px;}
+.skid_search_card, .skid_search_card:hover {display: block; padding-bottom: 8px; background: #30363c; color: #f8f9fa; text-align: left; text-decoration: none;}
+.skid_search_card:focus-visible {outline: 2px solid #e54c4e; outline-offset: 2px;}
+.skid_search_name {padding: 8px; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap;}
+.skid_search_pic {position: relative; margin-bottom: 8px; text-align: center;}
+.skid_search_pic img {width: 100px; height: 100px; object-fit: contain;}
+.skid_search_stat {display: flex; justify-content: space-between; padding: 0 8px; font-size: 0.9em;}
+.skid_search_stat span {color: #b8bec4;}
 .global_player_search_image{display:block;aspect-ratio:1/1;object-fit:contain;}
 .global_group_search_image{display:block;width:100%;height:auto;aspect-ratio:1/1;object-fit:contain;background:#3a3f44;}
 
@@ -499,15 +505,15 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
          Leaderboard
         </span>
        </a>
-       <a class="nav-link site_navbar_item" href="/rolibadges">
+       <a class="nav-link site_navbar_item" href="/skidmonsbadges">
         <span class="site_navbar_icon_svg">
-         <svg viewbox="-10 0 90 100" xmlns="http://www.w3.org/2000/svg">
-          <path d="M68.8 0H6.4A6.4 6.4 0 0 0 0 6.4v55.7a6.5 6.5 0 0 0 2.7 5.3l31.1 22.3a6.4 6.4 0 0 0 7.6 0l31.3-23a6.4 6.4 0 0 0 2.6-5.2v-55A6.4 6.4 0 0 0 68.8 0zM48.5 72.8 15.5 57V42l15.8-7.5-10.1-4.9-5.7 2.8v-19l44.3 21-31.6 15.1z" fill="currentColor">
+         <svg viewbox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+          <path d="M59.92 23.34 15.16 2v19.21l5.77-2.75 10.23 4.87-16 7.63V46.1L48.53 62 28.05 38.55l31.87-15.2Z" fill="currentColor">
           </path>
          </svg>
         </span>
         <span class="navbar_item_title">
-         RoliBadges
+         Skidmons Badges
         </span>
        </a>
        <a class="nav-link site_navbar_item" href="/halloffame">
@@ -530,76 +536,6 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
         </span>
         <span class="navbar_item_title">
          Staff
-        </span>
-       </a>
-      </div>
-     </div>
-     <div class="nav-item navbar_menu_item_outer dropdown navbar_dropdown_static">
-      <div aria-expanded="false" aria-haspopup="true" class="nav-link dropdown-toggle navbar_menu_item_inner" data-toggle="dropdown" id="navbarGamesDropdown" role="navigation">
-       <div class="site_navbar_menu_icon_svg">
-        <svg transform="rotate(360)" viewbox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-         <path d="M483 245c-21-96-53-147-100-161a107 107 0 0 0-31-4c-14 0-26 3-38 7a195 195 0 0 1-116 0c-12-4-24-7-38-7a116 116 0 0 0-32 4C81 98 49 149 28 245 5 349 16 414 60 429a57 57 0 0 0 18 3c30 0 54-25 71-45 18-23 40-35 107-35 60 0 85 8 106 35 14 16 26 28 39 36 17 9 34 12 50 6 26-9 41-32 44-69 3-29-1-66-12-115zm-275-5h-32v32a16 16 0 0 1-32 0v-32h-32a16 16 0 0 1 0-32h32v-32a16 16 0 0 1 32 0v32h32a16 16 0 0 1 0 32zm84 4a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm44 44a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm0-88a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm44 44a20 20 0 1 1 20-20 20 20 0 0 1-20 20z" fill="currentColor">
-         </path>
-        </svg>
-       </div>
-       <div class="navbar_menu_item_title">
-        Games
-       </div>
-      </div>
-      <div aria-labelledby="navbarGamesDropdown" class="dropdown-menu">
-       <a class="nav-link site_navbar_item" href="/games">
-        <span class="site_navbar_icon_svg">
-         <svg transform="rotate(360)" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M16 20h4v-4h-4m0-2h4v-4h-4m-6-2h4V4h-4m6 4h4V4h-4m-6 10h4v-4h-4m-6 4h4v-4H4m0 10h4v-4H4m6 4h4v-4h-4M4 8h4V4H4v4z" fill="currentColor">
-          </path>
-         </svg>
-        </span>
-        <span class="navbar_item_title">
-         Game Catalog
-        </span>
-       </a>
-       <a class="nav-link site_navbar_item" href="/gametable">
-        <span class="site_navbar_icon_svg">
-         <svg transform="rotate(360)" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M4 21h15.9a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2zm0-2v-5h4v5H4zM14 7v5h-4V7h4zM8 7v5H4V7h4zm2 12v-5h4v5h-4zm6 0v-5h3.9v5H16zm3.9-7H16V7h3.9v5z" fill="currentColor">
-          </path>
-         </svg>
-        </span>
-        <span class="navbar_item_title">
-         Game Table
-        </span>
-       </a>
-       <a class="nav-link site_navbar_item" href="/promotionrates">
-        <span class="site_navbar_icon_svg">
-         <svg transform="rotate(360)" viewbox="-50 0 470 450" xmlns="http://www.w3.org/2000/svg">
-          <path d="M258 278l-18 16V130h81L182 2 43 130h80v40l-17-12L5 252h51v210h92V252h57l-67-64v-79H82l100-92 100 92h-57v202l-66 59h56v92h92v-92h51z" fill="currentColor">
-          </path>
-         </svg>
-        </span>
-        <span class="navbar_item_title">
-         Promotion Rates
-        </span>
-       </a>
-       <a class="nav-link site_navbar_item" href="/requestgame">
-        <span class="site_navbar_icon_svg">
-         <svg transform="rotate(360)" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M14 10H2v2h12v-2zm0-4H2v2h12V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM2 16h8v-2H2v2z" fill="currentColor">
-          </path>
-         </svg>
-        </span>
-        <span class="navbar_item_title">
-         Request Game
-        </span>
-       </a>
-       <a class="nav-link site_navbar_item" href="/developercommunitystaff">
-        <span class="site_navbar_icon_svg">
-         <svg transform="rotate(360)" viewbox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M22 4h-8v3h-4V4H2a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h20a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2M8 9a2 2 0 0 1 2 2 2 2 0 0 1-2 2 2 2 0 0 1-2-2 2 2 0 0 1 2-2m4 8H4v-1c0-1.33 2.67-2 4-2s4 .67 4 2v1m8 1h-6v-2h6v2m0-4h-6v-2h6v2m0-4h-6V8h6v2m-7-4h-2V2h2v4z" fill="currentColor">
-          </path>
-         </svg>
-        </span>
-        <span class="navbar_item_title">
-         Developer Community Staff
         </span>
        </a>
       </div>
@@ -801,7 +737,7 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
           </svg>
          </div>
          <div class="global_search_tab_title">
-          LIMITEDS
+          Limiteds
          </div>
         </a>
        </li>
@@ -818,33 +754,7 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
           </svg>
          </div>
          <div class="global_search_tab_title">
-          PLAYERS
-         </div>
-        </a>
-       </li>
-       <li class="nav-item global_search_tab_pane">
-        <a class="nav-link p-1" data-toggle="tab" href="#global_games_search_tab_pane">
-         <div class="global_search_tab_icon_svg">
-          <svg transform="rotate(360)" viewbox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
-           <path d="M483 245c-21-96-53-147-100-161a107 107 0 0 0-31-4c-14 0-26 3-38 7a195 195 0 0 1-116 0c-12-4-24-7-38-7a116 116 0 0 0-32 4C81 98 49 149 28 245 5 349 16 414 60 429a57 57 0 0 0 18 3c30 0 54-25 71-45 18-23 40-35 107-35 60 0 85 8 106 35 14 16 26 28 39 36 17 9 34 12 50 6 26-9 41-32 44-69 3-29-1-66-12-115zm-275-5h-32v32a16 16 0 0 1-32 0v-32h-32a16 16 0 0 1 0-32h32v-32a16 16 0 0 1 32 0v32h32a16 16 0 0 1 0 32zm84 4a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm44 44a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm0-88a20 20 0 1 1 20-20 20 20 0 0 1-20 20zm44 44a20 20 0 1 1 20-20 20 20 0 0 1-20 20z" fill="currentColor">
-           </path>
-          </svg>
-         </div>
-         <div class="global_search_tab_title">
-          GAMES
-         </div>
-        </a>
-       </li>
-       <li class="nav-item global_search_tab_pane">
-        <a class="nav-link p-1" data-toggle="tab" href="#global_groups_search_tab_pane">
-         <div class="global_search_tab_icon_svg">
-          <svg clip-rule="evenodd" fill-rule="evenodd" stroke-linejoin="round" stroke-miterlimit="2" viewbox="0 0 20 20" xml:space="preserve" xmlns="http://www.w3.org/2000/svg">
-           <path d="M12.42 7.92c.54 0 1 .42 1.07.96v4.86c0 2.06-1.7 3.76-3.75 3.76-2 0-3.66-1.59-3.76-3.58V9c0-.54.4-1 .95-1.07h5.49Zm-7.23 0a2.16 2.16 0 0 0-.28.89L4.9 9V13.93a4.81 4.81 0 0 0 .5 1.94 3.08 3.08 0 0 1-1.19.24 3.1 3.1 0 0 1-3.07-2.9V9c0-.54.4-1 .94-1.07H5.2Zm9.1 0h3c.54 0 1 .42 1.07.96v4.16a3.1 3.1 0 0 1-4.3 2.83 4.81 4.81 0 0 0 .5-1.87l.01-.29V8.84a2.14 2.14 0 0 0-.29-.92ZM9.73 2.5c1.32 0 2.4 1.09 2.4 2.4 0 1.32-1.08 2.4-2.4 2.4s-2.4-1.08-2.4-2.4c0-1.31 1.09-2.4 2.4-2.4Zm5.38.68c1.14 0 2.07.93 2.07 2.06s-.93 2.07-2.07 2.07a2.07 2.07 0 0 1-2.06-2.07c0-1.13.93-2.06 2.06-2.06Zm-10.74 0c1.13 0 2.06.93 2.06 2.06S5.5 7.31 4.37 7.31A2.07 2.07 0 0 1 2.3 5.24c0-1.13.94-2.06 2.07-2.06Z" fill="currentColor" fill-rule="nonzero">
-           </path>
-          </svg>
-         </div>
-         <div class="global_search_tab_title">
-          GROUPS
+          Players
          </div>
         </a>
        </li>
@@ -852,66 +762,22 @@ a.callFilters("promiseQueueMix",i.promise,arguments)},getDataOperation:function(
       <div class="tab-content">
        <div class="tab-pane active" id="global_items_search_tab_pane">
         <div class="mt-2 input-group shadow">
-         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" id="global_item_search_textbox" placeholder="Search limiteds" spellcheck="false" style="background-color: #eee;" type="text"/>
+         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" aria-label="Search limiteds" id="global_item_search_textbox" placeholder="Search limiteds" spellcheck="false" style="background-color: #eee;" type="text"/>
          <input aria-label="Clear limiteds search" class="btn btn-flat-dark-gray-lg-font btn-square shadow" id="global_item_search_textbox_clear" type="button" value="×"/>
         </div>
-        <div class="mt-3 global_item_search_mix_container" data-ref="global_item_search_mix_container" style="min-height: 627px;">
-         <div class="global_item_search_mix_gap" data-ref="first-gap-global-item-search">
-         </div>
-         <div class="global_item_search_mix_gap">
-         </div>
-         <div class="global_item_search_mix_gap">
-         </div>
-         <div class="global_item_search_mix_gap">
-         </div>
+        <p class="skid_search_status" role="status">
+        </p>
+        <div class="skid_search_grid">
         </div>
        </div>
        <div class="tab-pane" id="global_players_search_tab_pane">
         <div class="mt-2 input-group shadow">
-         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" id="global_player_search_textbox" placeholder="Search players" spellcheck="false" style="background-color: #eee;" type="text"/>
+         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" aria-label="Search players" id="global_player_search_textbox" placeholder="Search players" spellcheck="false" style="background-color: #eee;" type="text"/>
          <input aria-label="Clear player search" class="btn btn-flat-dark-gray-lg-font btn-square shadow" id="global_player_search_textbox_clear" type="button" value="×"/>
         </div>
-        <div class="mt-3 global_player_search_mix_container" data-ref="global_player_search_mix_container" style="min-height: 627px;">
-         <div class="global_player_search_mix_gap" data-ref="first-gap-global-player-search">
-         </div>
-         <div class="global_player_search_mix_gap">
-         </div>
-         <div class="global_player_search_mix_gap">
-         </div>
-         <div class="global_player_search_mix_gap">
-         </div>
-        </div>
-       </div>
-       <div class="tab-pane" id="global_games_search_tab_pane">
-        <div class="mt-2 input-group shadow">
-         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" id="global_game_search_textbox" placeholder="Search games" spellcheck="false" style="background-color: #eee;" type="text"/>
-         <input aria-label="Clear game search" class="btn btn-flat-dark-gray-lg-font btn-square shadow" id="global_game_search_textbox_clear" type="button" value="×"/>
-        </div>
-        <div class="mt-3 global_game_search_mix_container" data-ref="global_game_search_mix_container" style="min-height: 627px;">
-         <div class="global_game_search_mix_gap" data-ref="first-gap-global-game-search">
-         </div>
-         <div class="global_game_search_mix_gap">
-         </div>
-         <div class="global_game_search_mix_gap">
-         </div>
-         <div class="global_game_search_mix_gap">
-         </div>
-        </div>
-       </div>
-       <div class="tab-pane" id="global_groups_search_tab_pane">
-        <div class="mt-2 input-group shadow">
-         <input autocapitalize="off" class="form-control form-control-lg rounded-0 shadow border-0" id="global_group_search_textbox" placeholder="Search groups" spellcheck="false" style="background-color: #eee;" type="text"/>
-         <input aria-label="Clear group search" class="btn btn-flat-dark-gray-lg-font btn-square shadow" id="global_group_search_textbox_clear" type="button" value="×"/>
-        </div>
-        <div class="mt-3 global_group_search_mix_container" data-ref="global_group_search_mix_container" style="min-height: 627px;">
-         <div class="global_group_search_mix_gap" data-ref="first-gap-global-group-search">
-         </div>
-         <div class="global_group_search_mix_gap">
-         </div>
-         <div class="global_group_search_mix_gap">
-         </div>
-         <div class="global_group_search_mix_gap">
-         </div>
+        <p class="skid_search_status" role="status">
+        </p>
+        <div class="skid_search_grid">
         </div>
        </div>
       </div>
@@ -1184,5 +1050,6 @@ document.addEventListener("DOMContentLoaded", function(event) {
   <!-- skidmons: removed ad/tracking script -->
  </body>
 <script src="/skid-values.js"></script>
+<script src="/skid-search.js"></script>
 <script src="/skid-pages.js"></script>
 </html>

@@ -7,7 +7,7 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `index.html` — home, with the top limiteds.
 - `catalog.html` — all Roskid limiteds (from `items.json`); click a card for live stock/sales.
 - `players.html` — player search. `player.html?id=` — a player's profile.
-- `rolibadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
+- `skidmonsbadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
 - `panel.html` — Value Team panel: item values, Rare and Projected. The owner also makes passwords and gives badges there.
 - `panel-server/` — the password server behind it, a Cloudflare Worker with a D1 database. It keeps only a hash of each
   password. Deploy: `npx wrangler deploy` in that folder. Lost the owner password: `node make-owner.mjs <file>` makes a new one.

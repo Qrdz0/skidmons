@@ -16,7 +16,7 @@ const TITLES = {
   players: 'Players', leaderboard: 'Leaderboard', halloffame: 'Hall of Fame', tradecalculator: 'Trade Calculator',
   about: 'About', termsandprivacy: 'Terms & Privacy', contact: 'Contact',
   trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
-  marketactivity: 'Market Activity', leaks: 'Leaks', rolibadges: 'Skidbadges', staff: 'Staff', games: 'Games',
+  marketactivity: 'Market Activity', leaks: 'Leaks', skidmonsbadges: 'Skidmons Badges', staff: 'Staff', games: 'Games',
   gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game',
   developercommunitystaff: 'Developer Community', groups: 'Groups', deals: 'Deals', verify: 'Verify',
   discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
