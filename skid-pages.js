@@ -13,6 +13,12 @@
   // Item values set in the owner panel (/panel), by asset id. An item without one is worth its RAP.
   var VALUES = {};
   function valueOf(id, rap) { return VALUES[id] == null ? Number(rap) || 0 : VALUES[id]; }
+  // Rare and Projected labels from the owner panel: { assetId: ['rare', 'projected'] }.
+  var TAGS = {};
+  function tagList(id) { return ['rare', 'projected'].filter(function (t) { return (TAGS[id] || []).indexOf(t) >= 0; }); }
+  function tagHtml(id) { return tagList(id).map(function (t) { return '<span class="sk-tag ' + t + '"' + (t === 'projected' ? ' title="The price looks pushed up. Check it before you trade"' : '') + '>' + t.toUpperCase() + '</span>'; }).join(''); }
+  function tagClass(id) { return tagList(id).map(function (t) { return ' is-' + t; }).join(''); }
+  function cardTags(id) { return tagList(id).length ? '<span class="sk-tags">' + tagHtml(id) + '</span>' : ''; }
   function totalValue(items) { return (items || []).reduce(function (s, i) { return s + valueOf(i.assetId, i.recentAveragePrice); }, 0); }
   // Adds each item's value and sorts by it. Pure apart from VALUES.
   function priced(items) {
@@ -111,6 +117,9 @@
     console.assert(priced([{ id: 1, rap: 9 }, { id: 2, rap: 1 }, { id: 3, rap: 99 }]).map(function (i) { return i.id + ':' + i.value; }).join() === '2:50,1:9,3:0', 'priced override, fallback, zero');
     console.assert(totalValue([{ assetId: 2, recentAveragePrice: 1 }, { assetId: 1, recentAveragePrice: 9 }]) === 59, 'totalValue');
     VALUES = {};
+    TAGS = { 5: ['projected', 'rare', '<b>'] };
+    console.assert(tagClass(5) === ' is-rare is-projected' && tagHtml(5).indexOf('<b>') < 0 && tagHtml(6) === '' && cardTags(6) === '', 'tags known only');
+    TAGS = {};
     var ns = { ten: { id: 1 }, often: { id: 2 }, tenner: { id: 3 }, 'ten display': { id: 1 } };
     console.assert(searchNames(ns, 'TEN').map(function (p) { return p.id; }).join() === '1,3,2' && !searchNames(ns, ' ').length, 'searchNames order+dedupe+empty');
     var bs = badges({ rank: 1, total: 47, rap: 1000, count: 10 }).filter(function (b) { return b.on; }).map(function (b) { return b.label; }).join();
@@ -179,6 +188,7 @@
       '.skid-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}' +
       '.skid-c{background:#1e2024;border:1px solid #34383d;border-radius:8px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
       '.skid-c:hover{border-color:#d9383a}' +
+      '.sk-tag{display:inline-block;padding:0 6px;border-radius:2px;color:#14171c;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}.sk-tag.rare{background:#4fd1d9}.sk-tag.projected{background:#f0b429}.is-rare,.is-projected{position:relative}.is-rare{box-shadow:0 0 0 1px #4fd1d9}.is-projected{box-shadow:0 0 0 1px #f0b429}.sk-tags{position:absolute;top:6px;left:6px;z-index:1;display:flex;flex-wrap:wrap;gap:4px}' +
       '.skid-t a.lnk{color:inherit;text-decoration:none}.skid-t tr.lnk{cursor:pointer}' +
       '.id-wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:18px}' +
       '.id-wrap img{width:180px;height:180px;object-fit:contain;background:#2b2f34;border-radius:8px}' +
@@ -197,7 +207,7 @@
       'table.skid-t{width:100%;border-collapse:collapse;font-size:14px}' +
       '.skid-t th,.skid-t td{padding:9px 12px;border-bottom:1px solid #2b2f34;text-align:left;white-space:nowrap}' +
       '.skid-t th{color:#9aa0a6;font-weight:600;cursor:pointer;user-select:none}' +
-      '.skid-t td.num,.skid-t th.num{text-align:right}' +
+      '.skid-t td.num,.skid-t th.num{text-align:right}@media(max-width:700px){.skid-t th,.skid-t td{padding:9px 6px}.skid-t td:nth-child(2){white-space:normal}}' +
       '.skid-t tr:hover td{background:#1e2024}' +
       '.skid-t .img{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:9px;background:#2b2f34;border-radius:4px}' +
       '.skid-t .rank{color:#d9383a;font-weight:700}' +
@@ -305,16 +315,16 @@
     function loading(t) { main.innerHTML = header(t, '') + '<div class="skid-muted">Loading live Roskid data\u2026</div>'; }
 
     // ---- renderers ----
-    function renderGrid(title, sub, freeOnly) {
+    function renderGrid(title, sub, keep) {
       loading(title);
       withItems(function (items) {
-        var list = freeOnly ? items.filter(function (d) { return !d.value && !d.rap; }) : items;
+        var list = keep ? items.filter(keep) : items;
         main.innerHTML = header(title, sub) + (list.length
           ? '<div class="skid-g">' + list.map(function (d) {
-              return '<a class="skid-c" href="/item?id=' + d.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
+              return '<a class="skid-c' + tagClass(d.id) + '" href="/item?id=' + d.id + '">' + cardTags(d.id) + '<img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
                 '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.value) + '</div><div class="rap">RAP ' + fmt(d.rap) + '</div></div></a>';
             }).join('') + '</div>'
-          : '<div class="skid-box"><h2>Nothing here yet</h2><div class="skid-muted">No matching Roskid limiteds were found in the public inventories.</div></div>');
+          : '<div class="skid-box"><h2>Nothing here yet</h2><div class="skid-muted">No Roskid limiteds fit this page right now.</div></div>');
       });
     }
 
@@ -327,7 +337,7 @@
           main.innerHTML = header(title, sub) +
             '<table class="skid-t"><thead><tr><th>#</th><th data-k="name">Item</th><th class="num" data-k="value">Value</th><th class="num" data-k="rap">RAP</th></tr></thead><tbody>' +
             rows.map(function (d, i) {
-              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + '</td><td class="num">' + fmt(d.value) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
+              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' ' + tagHtml(d.id) + '</td><td class="num">' + fmt(d.value) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
             }).join('') + '</tbody></table>';
           main.querySelectorAll('th[data-k]').forEach(function (th) { th.onclick = function () { var k = th.dataset.k; if (k === key) dir = -dir; else { key = k; dir = 1; } draw(); }; });
         }
@@ -528,7 +538,7 @@
           '<h2 style="font-size:18px;color:#fff;margin:24px 0 12px">Collectibles' + (hidden ? '' : ', ' + fmt(coll.length)) + '</h2>' +
           (items.length ? '<div class="skid-g">' + items.map(function (i) {
             var serials = i.serials.sort(function (a, b) { return a - b; }), more = serials.length > 3 ? ' and ' + (serials.length - 3) + ' more' : '';
-            return '<a class="skid-c pl-i" href="/item?id=' + i.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(i.id) + '"' + IMG + '><div class="b"><div class="n" title="' + esc(i.name) + '">' + esc(i.name || i.id) + '</div>' +
+            return '<a class="skid-c pl-i' + tagClass(i.id) + '" href="/item?id=' + i.id + '">' + cardTags(i.id) + '<img class="thumb" loading="lazy" alt="" src="' + thumb(i.id) + '"' + IMG + '><div class="b"><div class="n" title="' + esc(i.name) + '">' + esc(i.name || i.id) + '</div>' +
               '<div class="v">Value ' + fmt(i.value) + '</div><div class="p">RAP ' + fmt(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
           }).join('') + '</div>' : '<p class="skid-muted">' + (hidden ? 'This player keeps their inventory private on Roskid' : 'No collectibles yet') + '</p>') +
           '<p class="sub" style="margin-top:20px">Value is set by Skidmons. Items without a set value count at their RAP. Last seen, names and the graph update once a day.</p>';
@@ -588,7 +598,7 @@
             var tot = sides[s].reduce(function (a, d) { return a + d.value; }, 0);
             document.getElementById('tc-t' + s).textContent = fmt(tot);
             document.getElementById('tc-' + s).innerHTML = sides[s].map(function (d, i) {
-              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.value) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
+              return '<li><img alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' ' + tagHtml(d.id) + ' <span style="color:#e05658;font-weight:700">' + fmt(d.value) + '</span><span class="rm" data-s="' + s + '" data-i="' + i + '">\u00d7</span></li>';
             }).join('');
           });
           var dl = sides.L.reduce(function (a, d) { return a + d.value; }, 0), dr = sides.R.reduce(function (a, d) { return a + d.value; }, 0);
@@ -632,7 +642,7 @@
         }
 
         main.innerHTML =
-          '<h1 class="id-title">' + esc(name) +
+          '<h1 class="id-title">' + esc(name) + tagHtml(id) +
           '<a class="roskid-link" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></h1>' +
           '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
           '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
@@ -704,10 +714,10 @@
           })).then(function () { run(i + 8); });
         })(0);
         function card(d) {
-          return '<a class="dl-c' + (d.deal >= 20 ? ' hot' : '') + '" href="/item?id=' + d.id + '">' +
+          return '<a class="dl-c' + (d.deal >= 20 ? ' hot' : '') + tagClass(d.id) + '" href="/item?id=' + d.id + '">' +
             '<div class="dl-h" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div>' +
             '<div class="dl-b"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '>' +
-            '<div class="dl-s"><div class="dl-row"><span>Price</span><b>' + fmt(d.price) + '</b></div>' +
+            '<div class="dl-s">' + (tagHtml(d.id) && '<div>' + tagHtml(d.id) + '</div>') + '<div class="dl-row"><span>Price</span><b>' + fmt(d.price) + '</b></div>' +
             '<div class="dl-row"><span>RAP</span><b>' + fmt(d.rap) + '</b></div>' +
             '<div class="dl-row"><span>Deal</span><b class="pct">' + d.deal + '%</b></div></div></div></a>';
         }
@@ -740,10 +750,11 @@
     function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
 
     var DISCLAIM = '<p style="margin-top:16px;font-size:12px;color:#6b7075">Skidmons is a fan-made value tracker for the Roskid community and is not affiliated with Roskid, Rolimons, or Roblox Corporation.</p>';
+    function isFree(d) { return !d.value && !d.rap; }
     var REAL = {
       'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by value or RAP.'); },
-      'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.', false); },
-      'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds with no value or RAP yet.', true); },
+      'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.'); },
+      'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds with no value or RAP yet.', isFree); },
       'players': renderLookup,
       'player': function () { renderPlayer(new URLSearchParams(location.search).get('id')); },
       'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.'); },
@@ -756,11 +767,12 @@
       'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. A copy is refreshed once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
-      'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.', false); },
-      'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items with no value or RAP yet.', true); }
+      'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.'); },
+      'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items with no value or RAP yet.', isFree); },
+      'projecteditems': function () { renderGrid('Projected Items', 'Items whose price looks pushed up. Check them before you trade.', function (d) { return tagList(d.id).indexOf('projected') >= 0; }); }
     };
     var PLACEHOLDER = {
-      trades: 'Trade Ads', valuechanges: 'Value Changes', projecteditems: 'Projected Items', luckycat: 'Lucky Cat',
+      trades: 'Trade Ads', valuechanges: 'Value Changes', luckycat: 'Lucky Cat',
       marketactivity: 'Market Activity', leaks: 'Leaks', staff: 'Staff', games: 'Games',
       gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
       groups: 'Groups', discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
@@ -771,8 +783,8 @@
     };
 
     // Values first, so nothing flashes RAP and then changes. no-cache = always ask if a newer file exists.
-    fetch('/values.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (v) {
-      VALUES = v || {};
+    Promise.all(['/values.json', '/tags.json'].map(function (f) { return fetch(f, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); })).then(function (v) {
+      VALUES = v[0] || {}; TAGS = v[1] || {};
       var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
       var k = pathKey(location.pathname);
       var mPlayer = location.pathname.match(/\/player\/(\d+)\/?$/i);

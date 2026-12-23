@@ -30,6 +30,9 @@ button:disabled { opacity: .5; cursor: default; }
 #items strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
 #items small { color: #9aa3b2; }
 #items input { text-align: right; font-variant-numeric: tabular-nums; }
+#items .tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 20px; }
+#items .tags label { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; cursor: pointer; }
+#items .tags input { width: 20px; height: 20px; accent-color: #2563eb; }
 #items input[aria-invalid=true] { border-color: #f07178; }
 .bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; padding: 12px 0; background: #1b1f26; border-top: 1px solid #353c48; }
 #status { flex: 1 1 200px; font-size: 14px; }

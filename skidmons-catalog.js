@@ -30,6 +30,7 @@
       '#navbarUgcDropdown,[aria-labelledby="navbarUgcDropdown"],.navbar_menu_item_outer:has(#navbarUgcDropdown),.nav-item:has(#navbarUgcDropdown){display:none!important}' +
       '#skid_cat{max-width:1138px;margin:14px auto;padding:0 12px}' +
       '#skid_cat .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}' +
+      '.sk-tag{display:inline-block;padding:0 6px;border-radius:2px;color:#14171c;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}.sk-tag.rare{background:#4fd1d9}.sk-tag.projected{background:#f0b429}.is-rare,.is-projected{position:relative}.is-rare{box-shadow:0 0 0 1px #4fd1d9}.is-projected{box-shadow:0 0 0 1px #f0b429}.sk-tags{position:absolute;top:6px;left:6px;z-index:1;display:flex;flex-wrap:wrap;gap:4px}' +
       '.skid-c{background:#1e2024;border:1px solid #34383d;border-radius:8px;overflow:hidden;cursor:pointer;transition:border-color .12s}' +
       '.skid-c:hover{border-color:#d9383a}' +
       '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
@@ -62,7 +63,11 @@
       });
     }
 
-    var ALL = [], VALUES = {};
+    var ALL = [], VALUES = {}, TAGS = {};
+    // Rare and Projected labels from the owner panel. Same as skid-pages.js.
+    function tagList(id) { return ['rare', 'projected'].filter(function (t) { return (TAGS[id] || []).indexOf(t) >= 0; }); }
+    function tagHtml(id) { return tagList(id).map(function (t) { return '<span class="sk-tag ' + t + '"' + (t === 'projected' ? ' title="The price looks pushed up. Check it before you trade"' : '') + '>' + t.toUpperCase() + '</span>'; }).join(''); }
+    function tagClass(id) { return tagList(id).map(function (t) { return ' is-' + t; }).join(''); }
     // Item values from the owner panel; an item without one is worth its RAP. Same rule as skid-pages.js.
     function priced(items) {
       return (items || []).map(function (i) { return { id: i.id, name: i.name, rap: i.rap, value: VALUES[i.id] == null ? Number(i.rap) || 0 : VALUES[i.id] }; })
@@ -93,7 +98,7 @@
         return;
       }
       res.innerHTML = '<div class="g">' + items.map(function (d) {
-        return '<div class="skid-c" data-id="' + d.id + '">' +
+        return '<div class="skid-c' + tagClass(d.id) + '" data-id="' + d.id + '">' + (tagHtml(d.id) && '<span class="sk-tags">' + tagHtml(d.id) + '</span>') +
           '<img class="thumb" loading="lazy" alt="" src="' + API + '/asset-thumbnail/image?assetId=' + d.id + '&width=150&height=150&format=png" onerror="this.style.visibility=\'hidden\'">' +
           '<div class="b">' +
           '<div class="n" title="' + (d.name || '') + '">' + (d.name || d.id) + '</div>' +
@@ -123,8 +128,8 @@
     function load() {
       box.value = new URLSearchParams(location.search).get('q') || '';
       res.innerHTML = '<div class="skid-muted">Loading Roskid limiteds\u2026</div>';
-      fetch('/values.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
-        .then(function (v) { VALUES = v || {}; return get('/items.json'); }) // instant first paint from the snapshot
+      Promise.all(['/values.json', '/tags.json'].map(function (f) { return fetch(f, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); }))
+        .then(function (v) { VALUES = v[0] || {}; TAGS = v[1] || {}; return get('/items.json'); }) // instant first paint from the snapshot
         .then(function (items) { ALL = priced(items); apply(); })
         .catch(function () {})
         .then(function () { refresh(); setInterval(refresh, REFRESH_MS); }); // live data + keep refreshing

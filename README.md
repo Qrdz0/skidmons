@@ -9,10 +9,11 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `players.html` — player search. `player.html?id=` — a player's profile.
 - `rolibadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
 - `panel.html` — owner panel for item values. Saving commits `values.json` with a GitHub key that has
-  Contents read and write on this repo, so GitHub decides who can change values.
+  Contents read and write on this repo, so GitHub decides who can change values. Rare and Projected go to `tags.json`.
 
 ## Data
 `values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.
+`tags.json` is `{ "item id": ["rare", "projected"] }`.
 Everything else (`items.json`, `players.json`, `names.json`, `history.json`, `verified.json`) is written by
 `node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily and after every
 values save.

@@ -1,6 +1,7 @@
-// Owner value panel. GitHub is the login: saving commits values.json, which needs write access to the repo.
+// Owner value panel. GitHub is the login: saving commits values.json and tags.json, which needs write access to the repo.
 // The key lives only in this module's memory and is only ever sent to api.github.com.
-const FILE = 'https://api.github.com/repos/Qrdz0/skidmons/contents/values.json';
+const REPO = 'https://api.github.com/repos/Qrdz0/skidmons/contents/';
+const TAGS = { rare: 'Rare', projected: 'Projected' };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
@@ -18,14 +19,16 @@ export function applyEdits(values, edits) {
 }
 
 let key = '';
-let values = {};
 let items = [];
-const edits = new Map(); // item id -> number, null (use RAP) or undefined (not a valid number)
+// edits: item id -> new content, null to remove the entry, or undefined for a value that is not a valid number
+const values = { path: 'values.json', saved: {}, edits: new Map() }; // { id: number }, missing = use RAP
+const tags = { path: 'tags.json', saved: {}, edits: new Map() };     // { id: ['rare', 'projected'] }
+const changed = () => new Set([...values.edits.keys(), ...tags.edits.keys()]).size;
 
-async function github(options = {}) {
+async function github(path, options = {}) {
   let r;
   try {
-    r = await fetch(FILE + (options.method ? '' : '?ref=main'), { ...options, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${key}` } });
+    r = await fetch(REPO + path + (options.method ? '' : '?ref=main'), { ...options, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${key}` } });
   } catch { throw new Error('Could not reach GitHub. Check your connection and try again'); }
   if (r.ok) return r.json();
   if (r.status === 401) throw new Error('GitHub did not accept that key. It may be expired or cut off');
@@ -33,7 +36,16 @@ async function github(options = {}) {
   if (r.status === 409) throw new Error('Someone saved at the same moment. Press Save again');
   throw new Error(`GitHub answered with an error (${r.status}). Try again in a minute`);
 }
-const load = async () => { const file = await github(); return { sha: file.sha, values: JSON.parse(atob(file.content.replace(/\s/g, ''))) }; };
+const load = async ({ path }) => { const file = await github(path); return { sha: file.sha, data: JSON.parse(atob(file.content.replace(/\s/g, ''))) }; };
+async function push(store) {
+  const count = store.edits.size;
+  if (!count) return;
+  const latest = await load(store);
+  const next = applyEdits(latest.data, store.edits);
+  await github(store.path, { method: 'PUT', body: JSON.stringify({ branch: 'main', sha: latest.sha, message: `${store.path.replace('.json', '')}: update ${count} ${count === 1 ? 'item' : 'items'}`, content: btoa(`${JSON.stringify(next, null, 1)}\n`) }) });
+  store.saved = next;
+  store.edits.clear();
+}
 
 function row(item) {
   const li = document.createElement('li');
@@ -41,19 +53,34 @@ function row(item) {
   const text = document.createElement('div');
   const name = Object.assign(document.createElement('strong'), { textContent: item.name || `Item ${item.id}` });
   text.append(name, Object.assign(document.createElement('small'), { textContent: `RAP ${fmt(item.rap)}` }));
-  const saved = values[item.id] ?? null;
+  const saved = values.saved[item.id] ?? null;
   const input = Object.assign(document.createElement('input'), { inputMode: 'numeric', autocomplete: 'off', placeholder: fmt(item.rap), ariaLabel: `Value of ${name.textContent}` });
-  const current = edits.has(item.id) ? edits.get(item.id) : saved;
+  const current = values.edits.has(item.id) ? values.edits.get(item.id) : saved;
+  const mark = () => { li.classList.toggle('changed', values.edits.has(item.id) || tags.edits.has(item.id)); showStatus(); };
   input.value = current == null ? '' : fmt(current);
   input.addEventListener('input', () => {
     const value = parseValue(input.value);
-    if (value === saved) edits.delete(item.id); else edits.set(item.id, value);
+    if (value === saved) values.edits.delete(item.id); else values.edits.set(item.id, value);
     input.setAttribute('aria-invalid', value === undefined);
-    li.classList.toggle('changed', edits.has(item.id));
-    showStatus();
+    mark();
   });
-  li.classList.toggle('changed', edits.has(item.id));
-  li.append(img, text, input);
+  const savedTags = tags.saved[item.id] ?? [];
+  const currentTags = (tags.edits.has(item.id) ? tags.edits.get(item.id) : savedTags) ?? [];
+  const group = Object.assign(document.createElement('div'), { className: 'tags' });
+  const boxes = Object.entries(TAGS).map(([tag, label]) => {
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: tag, checked: currentTags.includes(tag), ariaLabel: `${label}: ${name.textContent}` });
+    const wrap = document.createElement('label');
+    wrap.append(box, label);
+    group.append(wrap);
+    return box;
+  });
+  group.addEventListener('change', () => {
+    const picked = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (picked.join() === savedTags.join()) tags.edits.delete(item.id); else tags.edits.set(item.id, picked.length ? picked : null);
+    mark();
+  });
+  li.classList.toggle('changed', values.edits.has(item.id) || tags.edits.has(item.id));
+  li.append(img, text, input, group);
   return li;
 }
 
@@ -66,22 +93,19 @@ function showItems() {
 }
 
 function showStatus(message) {
-  const bad = [...edits.values()].filter((v) => v === undefined).length;
-  $('status').textContent = message ?? (bad ? 'Values must be whole numbers, like 1,200' : edits.size ? `${edits.size} unsaved ${edits.size === 1 ? 'change' : 'changes'}` : 'No changes');
-  $('undo').disabled = !edits.size;
-  $('save').disabled = !edits.size || bad > 0;
+  const count = changed();
+  const bad = [...values.edits.values()].filter((v) => v === undefined).length;
+  $('status').textContent = message ?? (bad ? 'Values must be whole numbers, like 1,200' : count ? `${count} unsaved ${count === 1 ? 'item' : 'items'}` : 'No changes');
+  $('undo').disabled = !count;
+  $('save').disabled = !count || bad > 0;
 }
 
 async function save() {
-  const count = edits.size;
   $('editor').inert = true;
   showStatus('Saving');
   try {
-    const latest = await load();
-    const next = applyEdits(latest.values, edits);
-    await github({ method: 'PUT', body: JSON.stringify({ branch: 'main', sha: latest.sha, message: `values: update ${count} ${count === 1 ? 'item' : 'items'}`, content: btoa(`${JSON.stringify(next, null, 1)}\n`) }) });
-    values = next;
-    edits.clear();
+    await push(values); // one after the other: each save is its own commit, and a failed one keeps its edits
+    await push(tags);
     showItems();
     showStatus('Saved. Items update in about a minute, ranks and totals in about five');
   } catch (err) {
@@ -98,8 +122,9 @@ if (globalThis.document) {
     $('login-error').textContent = '';
     key = $('key').value.trim();
     try {
-      const [file, list] = await Promise.all([load(), fetch('/items.json', { cache: 'no-cache' }).then((r) => r.json())]);
-      values = file.values;
+      const [valueFile, tagFile, list] = await Promise.all([load(values), load(tags), fetch('/items.json', { cache: 'no-cache' }).then((r) => r.json())]);
+      values.saved = valueFile.data;
+      tags.saved = tagFile.data;
       items = list;
       $('key').value = '';
       $('login').hidden = true;
@@ -113,7 +138,7 @@ if (globalThis.document) {
     } finally { button.disabled = false; }
   });
   $('search').addEventListener('input', showItems);
-  $('undo').addEventListener('click', () => { edits.clear(); showItems(); showStatus(); });
+  $('undo').addEventListener('click', () => { values.edits.clear(); tags.edits.clear(); showItems(); showStatus(); });
   $('save').addEventListener('click', save);
-  addEventListener('beforeunload', (e) => { if (edits.size) e.preventDefault(); });
+  addEventListener('beforeunload', (e) => { if (changed()) e.preventDefault(); });
 }
