@@ -1,5 +1,7 @@
-// Password server for /panel (Cloudflare Worker + D1). Anyone can read values, tags and badges.
+// Password server for /panel (Cloudflare Worker + D1). Anyone can read values, tags, badges and the live data.
 // Changing them needs a password: team passwords change items, only the owner's also handles passwords and badges.
+import * as live from './live.mjs';
+
 const TAGS = ['rare', 'projected'];
 const LETTERS = '0123456789abcdefghjkmnpqrstvwxyz'; // 32 of them, so every random byte maps evenly
 const newPassword = () => [...crypto.getRandomValues(new Uint8Array(24))].map((b) => LETTERS[b & 31]).join('').replace(/.{6}(?=.)/g, '$&-');
@@ -18,6 +20,9 @@ const isObject = (o) => o !== null && typeof o === 'object' && !Array.isArray(o)
 const read = {
   values: async (db) => Object.fromEntries((await db.prepare('SELECT id, value FROM item_values').all()).results.map((r) => [r.id, r.value])),
   tags: async (db) => Object.fromEntries((await db.prepare('SELECT id, tags FROM item_tags').all()).results.map((r) => [r.id, r.tags.split(',')])),
+  items: live.read.items,
+  players: async (db) => live.read.players(db, await read.values(db)),
+  groups: live.read.groups,
   team: async (db) => (await db.prepare('SELECT id FROM badges').all()).results.map((r) => r.id),
 };
 const people = async (db) => (await db.prepare('SELECT name, owner FROM people ORDER BY owner DESC, name').all()).results.map((p) => ({ name: p.name, owner: !!p.owner }));
@@ -25,17 +30,24 @@ const people = async (db) => (await db.prepare('SELECT name, owner FROM people O
 const SITE = 'https://skidmons.xyz/';
 const plain = (text) => text.replace(/[\\*_~`|[\]<>]/g, '\\$&'); // so names and notes cannot format or link anything in Discord
 const show = (value) => value === null ? '—' : value.toLocaleString('en-US');
-// One card per changed value: [{ n, id, old, value }]. True when Discord took them all.
+const label = (tags) => tags.map((t) => ({ rare: 'Rare', projected: 'Projected' })[t]).join(' and ');
+// 'is now Rare and no longer Projected'
+function tagNews(old, now) {
+  const on = now.filter((t) => !old.includes(t)), off = old.filter((t) => !now.includes(t));
+  return `is ${[on.length && `now ${label(on)}`, off.length && `no longer ${label(off)}`].filter(Boolean).join(' and ')}`;
+}
+// One card per changed item: [{ n, id, old, value, oldTags, tags }]. True when Discord took them all.
 // shortcut: no retry when Discord says slow down, add one if saves ever pass about 50 values at once
-async function announce(webhook, role, changes, note) {
+async function announce(webhook, role, changes, note, items) {
   const signal = AbortSignal.timeout(10_000);
-  const items = await fetch(`${SITE}items.json`, { signal }).then((r) => r.json()).catch(() => []);
-  const embeds = changes.map(({ n, id, old, value }) => {
+  const embeds = changes.map(({ n, id, old, value, oldTags, tags }) => {
     const url = `${SITE}item?id=${id}`;
-    const did = value === null ? 'has been removed' : old === null ? 'has been added' : value > old ? 'has been raised' : 'has been lowered';
+    const priced = old !== value, tagged = oldTags.join() !== tags.join();
+    const did = !priced ? tagNews(oldTags, tags) : `value has been ${value === null ? 'removed' : old === null ? 'added' : value > old ? 'raised' : 'lowered'}`;
+    const lines = [priced && `**Value**\n• ${show(old)} → ${show(value)}`, tagged && `**Tags**\n• ${label(oldTags) || '—'} → ${label(tags) || '—'}`, `**Note**\n• ${plain(note) || '—'}`];
     return {
-      title: 'Item Value Change', url, color: 0xd9383a,
-      description: `**[${plain(items.find((i) => String(i.id) === id)?.name ?? `Item ${id}`)}](${url})** value ${did}!\n\n**Value**\n• ${show(old)} → ${show(value)}\n**Note**\n• ${plain(note) || '—'}`,
+      title: priced ? 'Item Value Change' : 'Item Tag Change', url, color: 0xd9383a,
+      description: `**[${plain(items.find((i) => String(i.id) === id)?.name ?? `Item ${id}`)}](${url})** ${did}!\n\n${lines.filter(Boolean).join('\n')}`,
       thumbnail: { url: `https://www.roskid.xyz/asset-thumbnail/image?assetId=${id}&width=420&height=420&format=png` },
       footer: { text: `Skidmons · Change #${n}` }, timestamp: new Date().toISOString(),
     };
@@ -74,14 +86,17 @@ const actions = {
       }),
     ];
     if (changes.length > 500) throw new Refused(400, 'Too many changes at once');
-    const before = await read.values(db);
-    const changed = Object.entries(values).map(([id, value]) => ({ id, old: before[id] ?? null, value })).filter((c) => c.old !== c.value);
-    const log = changed.map((c) => db.prepare('INSERT INTO changes (item, old, value, note, person) VALUES (?, ?, ?, ?, ?) RETURNING n').bind(Number(c.id), c.old, c.value, note.trim(), me.name));
+    const [oldValues, oldTags] = await Promise.all([read.values(db), read.tags(db)]);
+    const changed = [...new Set([...Object.keys(values), ...Object.keys(tags)])].map((id) => {
+      const old = oldValues[id] ?? null, was = oldTags[id] ?? [];
+      return { id, old, value: Object.hasOwn(values, id) ? values[id] : old, oldTags: was, tags: Object.hasOwn(tags, id) ? TAGS.filter((t) => tags[id].includes(t)) : was };
+    }).filter((c) => c.old !== c.value || c.oldTags.join() !== c.tags.join());
+    const log = changed.map((c) => db.prepare('INSERT INTO changes (item, old, value, old_tags, tags, note, person) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING n').bind(Number(c.id), c.old, c.value, c.oldTags.join(), c.tags.join(), note.trim(), me.name));
     if (changes.length) { // all or nothing
       const done = await db.batch([...changes, ...log]);
       changed.forEach((c, i) => { c.n = done[changes.length + i].results[0].n; });
     }
-    const discord = webhook && changed.length ? await announce(webhook, role, changed, note.trim()) : undefined;
+    const discord = webhook && changed.length ? await announce(webhook, role, changed, note.trim(), (await db.prepare('SELECT id, name FROM items').all()).results) : undefined;
     return { values: await read.values(db), tags: await read.tags(db), discord };
   },
   async password({ db, body, me }) {
@@ -107,6 +122,9 @@ const actions = {
 function owner(me) { if (!me.owner) throw new Refused(403, 'Only the owner can do that'); }
 
 export default {
+  async scheduled({ cron, scheduledTime }, { DB: db }) {
+    console.log(cron === '*/5 * * * *' ? await live.refreshGroups(db) : await live.refreshPlayers(db, Math.floor(scheduledTime / 60_000)));
+  },
   async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role }) {
     try {
       const path = new URL(request.url).pathname.slice(1);

@@ -31,14 +31,14 @@
   }
   function playerCard(p) { var a = card('/player?id=' + p.id, p.name, faces[p.id]); a.dataset.id = p.id; return a; }
   function loadItems() {
-    return Promise.all([json('/items.json'), skidValues()]).then(function (r) {
+    return Promise.all([skidData('items.json'), skidValues()]).then(function (r) {
       return r[0].map(function (d) { var v = r[1][0][d.id]; return { id: d.id, name: d.name || 'Item ' + d.id, rap: d.rap, value: v == null ? d.rap : v, tags: r[1][1][d.id] || [] }; })
         .sort(function (a, b) { return b.value - a.value; });
     });
   }
   // richest players first, so the list is useful before typing
   function loadPlayers() {
-    return Promise.all([json('/names.json'), json('/players.json').catch(function () { return []; })]).then(function (r) {
+    return Promise.all([json('/names.json'), skidData('players.json').catch(function () { return []; })]).then(function (r) {
       var seen = {}, out = [];
       r[1].forEach(function (p) { faces[p.id] = p.avatar; });
       r[1].concat(Object.keys(r[0]).map(function (k) { return { id: r[0][k].id, name: r[0][k].n }; }))

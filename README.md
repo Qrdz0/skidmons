@@ -11,7 +11,7 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `panel.html` — Value Team panel: item values, Rare and Projected. The owner also makes passwords and gives badges there.
 - `panel-server/` — the password server behind it, a Cloudflare Worker with a D1 database. It keeps only a hash of each
   password. Deploy: `npx wrangler deploy` in that folder. Lost the owner password: `node make-owner.mjs <file>` makes a new one.
-  Each value change is posted to the Discord webhook in its `DISCORD_WEBHOOK` secret (`npx wrangler secret put DISCORD_WEBHOOK`). Never commit that address.
+  Each value, Rare or Projected change is posted to the Discord webhook in its `DISCORD_WEBHOOK` secret (`npx wrangler secret put DISCORD_WEBHOOK`). Never commit that address.
   `DISCORD_ROLE` in `wrangler.toml` is the id of the role each post pings.
   Checks: `node panel.test.mjs` and `panel-server/server.test.mjs`.
 
@@ -19,7 +19,9 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 `values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.
 `tags.json` is `{ "item id": ["rare", "projected"] }`.
 Both files here are copies: `sync-values.mjs` pulls them in from the password server, and `skid-values.js` reads the live ones and falls back to these.
-Everything else (`items.json`, `players.json`, `groups.json`, `names.json`, `history.json`, `verified.json`) is written by
+`panel-server/live.mjs` runs on the server's own timer and keeps items, the leaderboard and group member counts at most 5 minutes old.
+The site reads those from the server (`skidData` in `skid-values.js`) and falls back to the files here.
+Everything else, and those fallback files (`items.json`, `players.json`, `groups.json`, `names.json`, `history.json`, `verified.json`) is written by
 `node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily, and
 within half an hour of a values save.
 

@@ -3,5 +3,9 @@ CREATE TABLE IF NOT EXISTS people (name TEXT PRIMARY KEY COLLATE NOCASE, hash TE
 CREATE TABLE IF NOT EXISTS item_values (id INTEGER PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS item_tags (id INTEGER PRIMARY KEY, tags TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS badges (id INTEGER PRIMARY KEY);
--- every value change, numbered for the Discord cards. NULL means the item had, or now has, no value of its own
-CREATE TABLE IF NOT EXISTS changes (n INTEGER PRIMARY KEY, item INTEGER NOT NULL, old INTEGER, value INTEGER, note TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- every value or tag change, numbered for the Discord cards. NULL means the item had, or now has, no value of its own
+CREATE TABLE IF NOT EXISTS changes (n INTEGER PRIMARY KEY, item INTEGER NOT NULL, old INTEGER, value INTEGER, old_tags TEXT NOT NULL, tags TEXT NOT NULL, note TEXT NOT NULL, person TEXT NOT NULL, at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+-- filled by live.mjs. players.items is a JSON list of item ids, one per copy owned
+CREATE TABLE IF NOT EXISTS players (id INTEGER PRIMARY KEY, name TEXT NOT NULL, verified INTEGER NOT NULL, items TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT NOT NULL, rap INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS live (key TEXT PRIMARY KEY, json TEXT NOT NULL);

@@ -40,8 +40,8 @@ assert.deepStrictEqual([open.data[900001], open.cors], [1500, '*']);
 // each changed value makes one card with its note, and nothing else does
 assert.strictEqual(saved.discord, true);
 assert.deepStrictEqual([posts.length, posts[0].embeds.length, posts[0].content, posts[0].allowed_mentions], [1, 2, '<@&123>', { roles: ['123'] }]);
-assert.match(posts[0].embeds[0].description, /^\*\*\[Item 900001\]\(https:\/\/skidmons\.xyz\/item\?id=900001\)\*\* value has been added!\n\n\*\*Value\*\*\n• — → 1,500\n\*\*Note\*\*\n• —$/);
-assert.strictEqual((await ask(ana, 'save', { values: { 900001: 1500 }, tags: { 900001: ['rare'] }, note: 'same value' })).data.discord, undefined);
+assert.match(posts[0].embeds[0].description, /^\*\*\[Item 900001\]\(https:\/\/skidmons\.xyz\/item\?id=900001\)\*\* value has been added!\n\n\*\*Value\*\*\n• — → 1,500\n\*\*Tags\*\*\n• — → Rare and Projected\n\*\*Note\*\*\n• —$/);
+assert.strictEqual((await ask(ana, 'save', { values: { 900001: 1500 }, tags: { 900001: ['projected', 'rare'] }, note: 'nothing new' })).data.discord, undefined);
 assert.strictEqual(posts.length, 1);
 await ask(ana, 'save', { values: { 900001: 1200 }, note: ' dropped, see [this](https://x.test) **now** ' });
 assert.match(posts[1].embeds[0].description, /has been lowered![^]*1,500 → 1,200[^]*• dropped, see \\\[this\\\]\(https:\/\/x\.test\) \\\*\\\*now\\\*\\\*$/);
@@ -55,6 +55,11 @@ await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (
 assert.deepStrictEqual(posts.slice(-2).map((p) => [p.embeds.length, p.content]), [[10, '<@&123>'], [2, undefined]]); // one ping a save
 await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [910001 + i, null])) });
 assert.match(posts.at(-1).embeds[0].description, /has been removed![^]*5 → —/);
+await ask(ana, 'save', { tags: { 900001: ['rare'] }, note: 'price is real again' }); // tags alone get a card and a ping too
+assert.deepStrictEqual([posts.at(-1).content, posts.at(-1).embeds[0].title, posts.at(-1).embeds[0].description.split('!')[1]], ['<@&123>', 'Item Tag Change', '\n\n**Tags**\n• Rare and Projected → Rare\n**Note**\n• price is real again']);
+assert.match(posts.at(-1).embeds[0].description, /\*\* is no longer Projected!/);
+await ask(ana, 'save', { tags: { 900001: ['projected'] } });
+assert.match(posts.at(-1).embeds[0].description, /\*\* is now Projected and no longer Rare!/);
 const sent = posts.length;
 
 // bad saves are refused whole

@@ -167,7 +167,7 @@
   var ITEMS = null;
   function withItems(onData) {
     if (ITEMS) { onData(ITEMS); }
-    get('/items.json').then(function (x) { if (!ITEMS) { ITEMS = priced(x); onData(ITEMS); } }).catch(function () {})
+    skidData('items.json').then(function (x) { if (!ITEMS) { ITEMS = priced(x); onData(ITEMS); } }).catch(function () {})
       .then(function () { return scanItems(); }).then(function (x) {
         if (!x || !x.length) return;
         var live = {}; x.forEach(function (i) { live[i.id] = 1; });
@@ -383,19 +383,19 @@
             '<button aria-label="Next page" data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></nav>';
           main.innerHTML = header(title, sub) + pager +
             '<div class="lb-g">' + slice.map(function (p, i) { return card(p, start + i + 1); }).join('') + '</div>' +
-            '<p class="sub" style="margin-top:16px">Value is set by Skidmons. Items without a set value count at their RAP. Ranked once a day from public Roskid inventories.</p>';
+            '<p class="sub" style="margin-top:16px">Value is set by Skidmons. Items without a set value count at their RAP. Updated every 5 minutes from public Roskid inventories.</p>';
           main.querySelectorAll('.lb-pg button[data-p]').forEach(function (b) { b.onclick = function () { var n = +b.dataset.p; if (n >= 1 && n <= pages && n !== page) { page = n; draw(); main.querySelector('.lb-pg .active').focus({ preventScroll: true }); window.scrollTo(0, 0); } }; });
         }
         draw(); // avatars are baked into players.json (full-body); no live fetch needed
       }
-      get('/players.json').then(function (p) { show(p || []); })
+      skidData('players.json').then(function (p) { show(p || []); })
         .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, value: p.value, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
     }
 
     // The biggest groups, from /groups.json. The whole card opens the group on Roskid; the owner's name opens their profile here.
     function renderGroups() {
       loading('Groups');
-      get('/groups.json').then(function (groups) {
+      skidData('groups.json').then(function (groups) {
         main.innerHTML = header('Groups', 'The ' + groups.length + ' biggest groups on Roskid.') + '<div class="lb-g">' + groups.map(function (g, i) {
           var o = g.owner;
           return '<div class="lb-c gr-c"><div class="lb-h"><a href="https://www.roskid.xyz/groups/' + Number(g.id) + '/' + (slug(g.name) || 'group') + '" target="_blank" rel="noopener" title="' + esc(g.name) + '">' + esc(g.name) + '</a></div>' +
@@ -403,7 +403,7 @@
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + (i + 1) + '</b></div>' +
             '<div class="lb-row"><span>Members</span><b class="v">' + fmt(g.members) + '</b></div>' +
             '<div class="lb-row"><span>Owner</span>' + (o ? '<a class="gr-o" href="/player?id=' + Number(o.id) + '">' + esc(o.name) + '</a>' : '<b>Unknown</b>') + '</div></div></div>';
-        }).join('') + '</div><p class="sub" style="margin-top:16px">Click a group to open it on Roskid. Updated once a day from the groups Roskid players are in.</p>';
+        }).join('') + '</div><p class="sub" style="margin-top:16px">Click a group to open it on Roskid. Member counts update every 5 minutes. New groups are added once a day.</p>';
       }).catch(function () { main.innerHTML = header('Groups', '') + '<div class="skid-box"><h2>Could not load groups</h2><div class="skid-muted">Refresh the page to try again.</div></div>'; });
     }
 
@@ -470,7 +470,7 @@
           else d.querySelector('.err').textContent = 'That name is not in today\u2019s list. Try their profile link or user ID';
         };
       };
-      Promise.all([get('/names.json'), get('/players.json').catch(function () { return []; })]).then(function (r) {
+      Promise.all([get('/names.json'), skidData('players.json').catch(function () { return []; })]).then(function (r) {
         names = r[0];
         r[1].forEach(function (p) { if (p.avatar) faces[p.id] = p.avatar; });
         run();
@@ -489,7 +489,7 @@
     };
     function renderBadges() {
       loading('Skidmons Badges');
-      get('/items.json').catch(function () { return []; }).then(function (items) {
+      skidData('items.json').catch(function () { return []; }).then(function (items) {
         var top = priced(items)[0], all = badges({ rarest: top && top.name, owner: true, team: true }), groups = {};
         all.forEach(function (b) { (groups[b.kind] = groups[b.kind] || []).push(b); });
         main.innerHTML = header('Skidmons Badges', all.length + ' badges. They show up on your profile on their own once you qualify, and your Roskid inventory has to be public.') +
@@ -515,8 +515,8 @@
       loading('Player');
       var quiet = function (fallback) { return function () { return fallback; }; };
       Promise.all([
-        allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), get('/players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
-        get('/items.json').catch(quiet([])),
+        allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), skidData('players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
+        skidData('items.json').catch(quiet([])),
         get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({})),
         skidTeam().catch(quiet([])) // Value Team badges, given in /panel
       ]).then(function (r) {
@@ -676,7 +676,7 @@
       if (!/^\d+$/.test(String(id || ''))) { notFound(); return; }
       loading('Item ' + id);
       Promise.allSettled([
-        get('/items.json'),
+        skidData('items.json'),
         get(API + '/apisite/economy/v1/assets/' + id + '/resale-data'),
         get(API + '/apisite/economy/v1/assets/' + id + '/resellers?limit=10')
       ]).then(function (r) {
@@ -761,7 +761,7 @@
     // (CORS-open) resellers endpoint, one call per tracked item, run in small batches.
     function renderDeals() {
       loading('Deals');
-      get('/items.json').then(function (items) { scan(items || []); }).catch(function () { scan([]); });
+      skidData('items.json').then(function (items) { scan(items || []); }).catch(function () { scan([]); });
       function scan(items) {
         var deals = [];
         (function run(i) {

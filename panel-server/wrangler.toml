@@ -4,6 +4,9 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 preview_urls = false
 
+[triggers]
+crons = ["* * * * *", "*/5 * * * *"] # players and items a fifth at a time, then groups and pictures
+
 [vars]
 DISCORD_ROLE = "1585420820560216264" # Trading Announcement Ping
 

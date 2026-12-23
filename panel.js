@@ -33,6 +33,12 @@ async function ask(action, body = {}) {
   return data;
 }
 
+// the server's 5-minute list, or the daily one when that is missing
+function loadItems() {
+  const from = (url) => fetch(url, { cache: 'no-cache' }).then((r) => r.json());
+  return from(`${SERVER}items.json`).then((list) => (list.length ? list : Promise.reject())).catch(() => from('/items.json'));
+}
+
 function showList(list, entries, what, remove) {
   $(list).replaceChildren(...entries.map(([id, name, fixed]) => {
     const li = document.createElement('li');
@@ -113,7 +119,7 @@ function showStatus(message) {
   const count = changed();
   const bad = [...values.edits.values()].filter((v) => v === undefined).length;
   $('status').textContent = message ?? (bad ? 'Values must be whole numbers, like 1,200' : count ? `${count} unsaved ${count === 1 ? 'item' : 'items'}` : 'No changes');
-  $('why').hidden = !values.edits.size;
+  $('why').hidden = !count;
   $('undo').disabled = !count;
   $('save').disabled = !count || bad > 0;
 }
@@ -128,7 +134,7 @@ async function save() {
     tags.saved = data.tags;
     $('note').value = '';
     showItems();
-    showStatus(`${data.discord === false ? 'Saved, but Discord did not take the post.' : data.discord ? 'Saved and posted to Discord.' : 'Saved.'} Items update in about a minute, ranks and totals within the hour`);
+    showStatus(`${data.discord === false ? 'Saved, but Discord did not take the post.' : data.discord ? 'Saved and posted to Discord.' : 'Saved.'} The site updates in about a minute`);
   } catch (err) {
     showStatus();
     $('status').textContent = err.message;
@@ -143,7 +149,7 @@ if (globalThis.document) {
     $('login-error').textContent = '';
     password = $('key').value.replace(/[^a-z0-9]/gi, ''); // the server ignores dashes and spaces too
     try {
-      const [me, list] = await Promise.all([ask('login'), fetch('/items.json', { cache: 'no-cache' }).then((r) => r.json())]);
+      const [me, list] = await Promise.all([ask('login'), loadItems()]);
       if (me.owner) {
         names = await fetch('/names.json', { cache: 'no-cache' }).then((r) => r.json());
         team = me.team;
