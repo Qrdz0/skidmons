@@ -80,15 +80,15 @@
   // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner, team }. Pure.
   function badges(s) {
     var top = s.rank ? s.rank / s.total * 100 : Infinity, out = [];
-    function add(label, kind, color, need, on) { out.push({ label: label, kind: kind, color: color, need: need, on: !!on }); }
-    if (s.owner) add('Owner', 'Skidmons', '#d9383a', 'Run Skidmons', true); // given, not earned, so nobody else sees it as locked
-    if (s.team) add('Value Team', 'Skidmons', '#d9383a', 'Be picked by the owner to set item values', true);
-    add('\u2713', 'Verified', '#e54c4e', 'Be verified on Roskid', s.verified);
-    [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
-    [[10, '#e54c4e'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
-    [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' total RAP', s.rap >= b[0]); });
-    [10, 25, 50, 100].forEach(function (n) { add(n + '+', 'Items', '#b87a45', 'Own ' + n + ' collectibles', s.count >= n); });
-    if (s.rarest) add('Owner', 'Rarest', '#f07178', 'Own the ' + s.rarest + ', the most valuable item right now', s.ownsRarest);
+    function add(label, kind, icon, need, on) { out.push({ label: label, kind: kind, icon: icon, need: need, on: !!on }); } // icon: a file in /badge-icons
+    if (s.owner) add('Owner', 'Skidmons', 'owner', 'Run Skidmons', true); // given, not earned, so nobody else sees it as locked
+    if (s.team) add('Value Team', 'Skidmons', 'value-team', 'Be picked by the owner to set item values', true);
+    add('\u2713', 'Verified', 'verified', 'Be verified on Roskid', s.verified);
+    [1, 10].forEach(function (n) { add('#' + n, 'Rank', 'rank-' + n, n === 1 ? 'Be the #1 player by value' : 'Be in the top ' + n + ' players by value', s.rank && s.rank <= n); });
+    [10, 25].forEach(function (n) { add(n + '%', 'Top', 'top-' + n + '-percent', 'Be in the top ' + n + '% of ranked players', top <= n); });
+    [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', 'rap-' + b[0], 'Reach R$ ' + fmt(b[0]) + ' total RAP', s.rap >= b[0]); });
+    [10, 25, 50, 100].forEach(function (n) { add(n + '+', 'Items', 'collector-' + n, 'Own ' + n + ' collectibles', s.count >= n); });
+    if (s.rarest) add('Owner', 'Rarest', s.rarest === 'Epic Egg' ? 'epic-egg-owner' : '', 'Own the ' + s.rarest + ', the most valuable item right now', s.ownsRarest);
     return out;
   }
 
@@ -129,6 +129,7 @@
     console.assert(bs === '#1,#10,10%,25%,100+,500+,1K+,10+', 'badges thresholds');
     console.assert(badges({ owner: true })[0].kind === 'Skidmons' && !badges({}).some(function (b) { return b.kind === 'Skidmons'; }), 'owner badge only for the owner');
     console.assert(badges({ team: true })[0].label === 'Value Team', 'team badge');
+    console.assert(badges({ rarest: 'Epic Egg', owner: true, team: true }).every(function (b) { return b.icon; }) && badges({ rarest: 'X' }).pop().icon === '', 'badge icons');
     console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
@@ -241,7 +242,7 @@
       '.lb-c{background:#1e2024;border:1px solid #34383d;border-radius:6px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
       '.lb-c:hover{border-color:#d9383a}' +
       '.lb-h{padding:8px 11px;font-weight:700;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}' +
-      '.lb-h .vb{flex:none;width:15px;height:15px;border-radius:50%;background:#e75456;color:#fff;font-size:10px;line-height:15px;text-align:center}' +
+      '.lb-h .vb{flex:none;width:18px;height:18px}' +
       '.lb-av{background:#26292e;height:168px;display:flex;align-items:center;justify-content:center}' +
       '.lb-av img{width:150px;height:150px;object-fit:contain}' +
       '.lb-s{padding:4px 11px 9px}' +
@@ -282,7 +283,7 @@
       '#skid-main a.pl-c,.pl-p{background:#252a33;border:1px solid #353c48;border-radius:4px;color:#e6e9ef}' +
       '#skid-main a.pl-c{display:block;min-width:0;text-decoration:none}#skid-main a.pl-c:hover{border-color:#e54c4e}' +
       '.pl-n{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;font-weight:600}.pl-n span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.pl-vb{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:#e12f32;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
+      '.pl-vb{flex:none;width:18px;height:18px}' +
       '.pl-box{background:#2a2e37;border-top:1px solid #353c48;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}.pl-box img{width:80%;height:80%;object-fit:contain}' +
       '.pl-box img.pl-none{width:40%;height:40%;opacity:.35;filter:grayscale(1)}' +
       '.pl-miss{text-align:center;margin-top:28px}.pl-miss p{color:#9aa3b2;font-size:14px;margin:0 0 8px}' +
@@ -304,11 +305,11 @@
       '.pl-empty{display:grid;place-content:center;min-height:260px;text-align:center;color:#9aa3b2}' +
       '.pl-own{display:flex;align-items:center;gap:16px;border-color:#e54c4e}.pl-own img{width:64px;height:64px;object-fit:contain;flex:none}.pl-own p{margin:4px 0 0;color:#b8c0cc;font-size:14px}' +
       '.pl-bs{display:flex;gap:12px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}' +
-      '.pl-b{padding:0 6px;flex:none;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}' +
+      '.pl-b{padding:0 6px;flex:none;width:80px;height:80px;border-radius:50%;border:2px solid #f07178;display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}.pl-bi{flex:none;width:80px;height:80px}.pl-bi.off{opacity:.4;filter:grayscale(1)}' +
       '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#e54c4e}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463;margin:0}.pl-i .v{color:#eb7072;font-weight:700;margin-top:3px}.pl-i small{color:#9aa3b2;font-size:12px}' +
       '.bd-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}.bd-g .pl-p{margin:0}.bd-l{list-style:none;margin:0;padding:0}.bd-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid #353c48;font-size:14px}' +
       '.pl-d{width:min(560px,calc(100vw - 32px));max-height:85vh;padding:20px;border:1px solid #353c48;border-radius:8px;background:#252a33;color:#e6e9ef;overflow:auto}.pl-d::backdrop{background:rgba(10,12,15,.7)}.pl-d h2{font-size:20px;margin:0 0 12px}.pl-d h3{font-size:15px;margin:16px 0 4px}' +
-      '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{padding:0 6px;width:64px;height:64px;font-size:12px}' +
+      '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{padding:0 6px;width:64px;height:64px;font-size:12px}.pl-d li .pl-bi{width:64px;height:64px}' +
       '.pl-d .pl-dh{display:flex;justify-content:space-between;align-items:start}.pl-d .pl-dh .pl-x{position:static;border-radius:4px;flex:none}.pl-d input{width:100%;height:44px;padding:0 12px;border:1px solid #353c48;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px;margin:8px 0 12px}.pl-d .err{color:#f07178;min-height:20px;margin:0 0 8px;font-size:14px}' +
       // verify page
       '.vf-card{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:20px;margin-top:4px;max-width:620px}' +
@@ -370,7 +371,7 @@
 
         function card(p, rank) {
           return '<a class="lb-c" href="/player?id=' + p.id + '">' +
-            '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<span class="vb">\u2713</span>' : '') + '</div>' +
+            '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<img class="vb" src="/badge-icons/verified.svg" alt="Verified">' : '') + '</div>' +
             '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(p.avatar || '') + '"' + IMG + '></div>' +
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + rank + '</b></div>' +
             '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.value == null ? p.rap : p.value) + '</b></div>' +
@@ -409,7 +410,7 @@
 
     // ---- player lookup and profile ----
     var NO_AVATAR = '<img class="pl-none" alt="" src="/favicon.svg">';
-    function tick(v) { return v ? '<span class="pl-vb" title="Verified">\u2713</span>' : ''; }
+    function tick(v) { return v ? '<img class="pl-vb" src="/badge-icons/verified.svg" alt="Verified" title="Verified">' : ''; }
     function dialog(title, html) {
       var d = document.createElement('dialog');
       d.className = 'pl-d';
@@ -500,7 +501,11 @@
           }).join('') + '</div>';
       });
     }
-    function pill(b, on) { return '<div class="pl-b' + (on ? '' : ' off') + '" style="--c:' + b.color + '" title="' + esc(b.need) + '">' + esc(b.label) + '<small>' + esc(b.kind) + '</small></div>'; }
+    function pill(b, on) {
+      if (b.icon) return '<img class="pl-bi' + (on ? '' : ' off') + '" src="/badge-icons/' + b.icon + '.svg" width="80" height="80" title="' + esc(b.need) + '" alt="' + esc(b.kind === 'Skidmons' ? b.label : b.kind === 'Verified' ? 'Verified' : b.kind + ' ' + b.label) + '">';
+      return '<div class="pl-b' + (on ? '' : ' off') + '" title="' + esc(b.need) + '">' + // the rarest item has no drawn icon yet
+         esc(b.label) + '<small>' + esc(b.kind) + '</small></div>';
+    }
 
     // Every collectible a player owns, 100 per page.
     function allCollectibles(id, cursor, got) {
@@ -553,7 +558,7 @@
 
         function tile(label, value, small) { return '<div><dt>' + label + '</dt><dd' + (small ? ' class="small"' : '') + '>' + value + '</dd></div>'; }
         var worth = function (n) { return hidden && !n ? 'Private' : fmt(n); };
-        document.title = name + ' | skidmons';
+        document.title = name + ' | Skidmons';
         main.innerHTML =
           '<div class="pl-top"><div><h1>' + esc(name) + tick(verified) + '</h1><p class="sub">Skidmons Player Profile' + (who.u && who.u !== name ? ' \u00b7 @' + esc(who.u) : '') + '</p></div>' +
           '<div class="pl-acts"><a class="pl-btn" href="/trades">Trade Ads</a><button class="pl-btn" data-open="history">History</button></div></div>' +
@@ -859,7 +864,7 @@
     });
 
     // rebrand any remaining baked "Roblox" text to "Roskid" (same walker as the live pages)
-    function rebrand(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, hits = []; while (n = w.nextNode()) { var p = n.parentNode; if (p && (p.tagName === 'SCRIPT' || p.tagName === 'STYLE')) continue; if (/roblox/i.test(n.nodeValue)) hits.push(n); } hits.forEach(function (t) { t.nodeValue = t.nodeValue.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }); if (/roblox/i.test(document.title)) document.title = document.title.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }
+    function rebrand(root) { var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null), n, hits = []; while (n = w.nextNode()) { var p = n.parentNode; if (p && p.closest('script, style, .legal')) continue; if (/roblox/i.test(n.nodeValue)) hits.push(n); } hits.forEach(function (t) { t.nodeValue = t.nodeValue.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }); if (/roblox/i.test(document.title)) document.title = document.title.replace(/ROBLOX/g, 'ROSKID').replace(/Roblox/g, 'Roskid').replace(/roblox/g, 'roskid'); }
     rebrand(document.body); setTimeout(function () { rebrand(document.body); }, 1500);
   });
 })();

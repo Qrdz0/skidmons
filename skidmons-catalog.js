@@ -150,7 +150,7 @@
     }, true);
 
     function rebrand(root){ var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null),n,hits=[];
-      while(n=w.nextNode()){ var p=n.parentNode; if(p&&(p.tagName==='SCRIPT'||p.tagName==='STYLE'))continue;
+      while(n=w.nextNode()){ var p=n.parentNode; if(p&&p.closest('script,style,.legal'))continue;
         if(/roblox/i.test(n.nodeValue))hits.push(n); }
       hits.forEach(function(t){ t.nodeValue=t.nodeValue.replace(/ROBLOX/g,'ROSKID').replace(/Roblox/g,'Roskid').replace(/roblox/g,'roskid'); });
       if(/roblox/i.test(document.title))document.title=document.title.replace(/ROBLOX/g,'ROSKID').replace(/Roblox/g,'Roskid').replace(/roblox/g,'roskid'); }

@@ -61,7 +61,7 @@ function stamp(seg) {
   const key = seg.split('/').pop();
   const title = TITLES[key] || titleize(key);
   return base
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>skidmons | ${title}</title>`)
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>Skidmons | ${title}</title>`)
     .replace(/(<meta content=")[^"]*(" property="og:title"\/>)/, `$1${title} | Skidmons$2`)
     // item and 404 answer for many addresses, so they must not claim a single one
     .replace(/^.*(?:rel="canonical"|property="og:url")\/>\r?\n/gm, (line) => seg === 'item' || seg === '404' ? '' : line.replace('skidmons.xyz/players', `skidmons.xyz/${seg}`));
