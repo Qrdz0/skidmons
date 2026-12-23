@@ -51,8 +51,7 @@ function stamp(seg) {
   const key = seg.split('/').pop();
   const title = TITLES[key] || titleize(key);
   return base
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>skidmons | ${title}</title>`)
-    .replace(/\/skidmons-player\.js/g, '/skid-pages.js');
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>skidmons | ${title}</title>`);
 }
 function write(rel) { fs.mkdirSync(rel.split('/').slice(0, -1).join('/') || '.', { recursive: true }); fs.writeFileSync(`${rel}.html`, stamp(rel)); }
 

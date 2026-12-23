@@ -18,8 +18,9 @@ export function ticks(min, max, target = 4) {
   return out;
 }
 
+// units: axis titles, plus overlap: true when Value and RAP are the same numbers, so both lines stay visible.
 // points: [{ t, value, rap, collectibles }] oldest first. Lines are stepped because a value holds until the next change.
-export function historyChart(points) {
+export function historyChart(points, units = { left: 'Shards', right: 'Skidmons' }) {
   const canvas = el('canvas', { role: 'img', 'aria-label': 'Value, RAP and collectibles over time. Open History for the same numbers as a table' });
   const tip = el('div', { class: 'tip', hidden: true });
   const plot = el('div', { class: 'plot' }, canvas, tip);
@@ -59,12 +60,12 @@ export function historyChart(points) {
     const x = (t) => box.left + (t - range[0]) / span * (box.right - box.left);
 
     const scale = (list) => {
-      const values = list.flatMap((s) => data.map((p) => p[s.key]));
+      const values = list.flatMap((s) => data.map((p) => p[s.key])).filter((v) => v !== null);
       const marks = ticks(Math.min(...values), Math.max(...values));
       const lo = marks[0], hi = marks.at(-1);
       return { marks, y: (v) => box.bottom - (v - lo) / (hi - lo) * (box.bottom - box.top) };
     };
-    const on = SERIES.filter((s) => shown.has(s.key));
+    const on = SERIES.filter((s) => shown.has(s.key) && data.some((p) => p[s.key] !== null)); // null = not recorded that day
     const [left, right] = [on.filter((s) => !s.right), on.filter((s) => s.right)].map((list) => (list.length ? scale(list) : null));
 
     g.lineWidth = 1;
@@ -81,10 +82,10 @@ export function historyChart(points) {
     }
 
     g.textAlign = 'left';
-    g.fillText(left ? 'Shards' : 'Skidmons', 0, 8);
-    if (left && right) { g.textAlign = 'right'; g.fillText('Skidmons', width, 8); }
+    g.fillText(left ? units.left : units.right, 0, 8);
+    if (left && right) { g.textAlign = 'right'; g.fillText(units.right, width, 8); }
 
-    const steps = Math.max(1, Math.min(5, Math.floor((box.right - box.left) / 110)));
+    const steps = Math.max(1, Math.min(5, Math.floor((box.right - box.left) / 110), span < 2 * 864e5 ? 5 : Math.floor(span / 864e5))); // never the same day twice
     const short = span < 2 * 864e5 ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' };
     for (let i = 0; i <= steps; i++) {
       g.textAlign = i === 0 ? 'left' : i === steps ? 'right' : 'center';
@@ -98,13 +99,16 @@ export function historyChart(points) {
       g.lineWidth = s.right ? 1 : 2;
       g.lineJoin = 'round';
       g.beginPath();
-      data.forEach((p, i) => {
+      g.setLineDash(units.overlap && s.key === 'value' ? [6, 6] : []);
+      data.filter((p) => p[s.key] !== null).forEach((p, i, list) => {
         if (!i) return g.moveTo(x(p.t), y(p[s.key]));
-        g.lineTo(x(p.t), y(data[i - 1][s.key]));
+        g.lineTo(x(p.t), y(list[i - 1][s.key]));
         g.lineTo(x(p.t), y(p[s.key]));
       });
       g.stroke();
     }
+
+    g.setLineDash([]);
 
     tip.hidden = hover === null || !data.length || !on.length;
     if (tip.hidden) return;
@@ -115,10 +119,11 @@ export function historyChart(points) {
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(at, box.top); g.lineTo(at, box.bottom); g.stroke();
     for (const s of on) {
+      if (p[s.key] === null) continue;
       g.fillStyle = s.color;
       g.beginPath(); g.arc(at, (s.right ? right : left).y(p[s.key]), 4, 0, 7); g.fill();
     }
-    tip.replaceChildren(el('div', { class: 'meta' }, day(new Date(t))), ...on.map((s) => el('div', { class: 'num' }, `${s.label}: ${fmt(p[s.key])}`)));
+    tip.replaceChildren(el('div', { class: 'meta' }, day(new Date(t))), ...on.map((s) => el('div', { class: 'num' }, `${s.label}: ${p[s.key] === null ? 'not recorded' : fmt(p[s.key])}`)));
     tip.style.transform = `translate(${at + tip.offsetWidth + 16 > width ? at - tip.offsetWidth - 12 : at + 12}px, 16px)`;
   }
 

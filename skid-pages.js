@@ -53,6 +53,27 @@
       return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (h - (v - min) / span * h).toFixed(1);
     }).join(' ');
   }
+  // Usernames matching q, one row per player (names.json also keys display names). Prefix matches first. Pure.
+  function searchNames(names, q) {
+    q = String(q || '').trim().toLowerCase();
+    var seen = {};
+    return !q ? [] : Object.keys(names).filter(function (k) { return k.indexOf(q) >= 0; })
+      .sort(function (a, b) { return a.indexOf(q) - b.indexOf(q) || a.length - b.length || (a < b ? -1 : 1); })
+      .map(function (k) { return names[k]; }).filter(function (p) { return seen[p.id] ? false : (seen[p.id] = true); });
+  }
+  // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified }. Pure.
+  function badges(s) {
+    var top = s.rank ? s.rank / s.total * 100 : Infinity, out = [];
+    function add(label, kind, color, need, on) { out.push({ label: label, kind: kind, color: color, need: need, on: !!on }); }
+    add('\u2713', 'Verified', '#3b82f6', 'Verified on Roskid, or through the Skidmons Verify page', s.verified);
+    [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
+    [[10, '#3b82f6'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
+    [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' RAP. Value matches RAP on Roskid', s.rap >= b[0]); });
+    [10, 25, 50, 100].forEach(function (n) { add(n + '+', 'Items', '#b87a45', 'Own ' + n + ' collectibles', s.count >= n); });
+    if (s.rarest) add('Owner', 'Rarest', '#f07178', 'Own the ' + s.rarest + ', the item with the highest RAP', s.ownsRarest);
+    return out;
+  }
+
   // Ownership-proof phrase, deterministic from the user id. MUST stay byte-identical to phraseFor in
   // build-players.mjs (same WORDS + xorshift32) so the daily build confirms what this page shows.
   var WORDS = 'light day night google skidmons red blue green gold star moon sun fire ice wind wave rock tree cloud rain snow storm river ocean tiger eagle wolf bear lion shark robot ghost'.split(' ');
@@ -77,6 +98,11 @@
     console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
     console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
     console.assert(slug('Epic Egg') === 'Epic-Egg' && slug("Red Valk's  Hood") === 'Red-Valks-Hood', 'slug');
+    var ns = { ten: { id: 1 }, often: { id: 2 }, tenner: { id: 3 }, 'ten display': { id: 1 } };
+    console.assert(searchNames(ns, 'TEN').map(function (p) { return p.id; }).join() === '1,3,2' && !searchNames(ns, ' ').length, 'searchNames order+dedupe+empty');
+    var bs = badges({ rank: 1, total: 47, rap: 1000, count: 10 }).filter(function (b) { return b.on; }).map(function (b) { return b.label; }).join();
+    console.assert(bs === '#1,#10,10%,25%,100+,500+,1K+,10+', 'badges thresholds');
+    console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
     return;
@@ -203,6 +229,44 @@
       '.dl-ctrls label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#9aa0a6}' +
       '.dl-ctrls select{background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:6px;padding:9px 12px;font-size:14px;min-width:160px;cursor:pointer}' +
       '.dl-ctrls select:hover{border-color:#d9383a}' +
+      // player lookup and profile
+      '#page_content_body:has(.pl-search,.pl-cols){flex:1 1 0;min-width:0}' + // the template shrink-wraps this box, so the badge strip would widen the page
+      '.pl-search{position:relative;max-width:1000px;margin:8px auto 14px}' +
+      '#skid-main .pl-in{width:100%;height:56px;padding:0 64px 0 16px;border:0;border-radius:0;background:#e8e8e8;color:#1b1f26;font-size:18px}' +
+      '.pl-in::placeholder{color:#575e6b;opacity:1}' +
+      '.pl-x{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;background:#353c48;color:#fff;font-size:20px;line-height:1;cursor:pointer}.pl-x:hover{background:#1b1f26}' +
+      '#skid-main .pl-status{text-align:center;margin:0 0 16px;font-size:14px}' +
+      '.pl-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(min-width:600px){.pl-g{grid-template-columns:repeat(auto-fill,208px);justify-content:center}}' +
+      '#skid-main a.pl-c,.pl-p{background:#252a33;border:1px solid #353c48;border-radius:4px;color:#e6e9ef}' +
+      '#skid-main a.pl-c{display:block;min-width:0;text-decoration:none}#skid-main a.pl-c:hover{border-color:#3b82f6}' +
+      '.pl-n{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;font-weight:600}.pl-n span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.pl-vb{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:#2563eb;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
+      '.pl-box{background:#2a2e37;border-top:1px solid #353c48;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}.pl-box img{width:80%;height:80%;object-fit:contain}' +
+      '.pl-box img.pl-none{width:40%;height:40%;opacity:.35;filter:grayscale(1)}' +
+      '.pl-miss{text-align:center;margin-top:28px}.pl-miss p{color:#9aa3b2;font-size:14px;margin:0 0 8px}' +
+      '#skid-main .pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}#skid-main .pl-btn:hover{background:#1d4ed8}' +
+      '#skid-main .pl-btn.dark{background:#303642;border-radius:22px;padding:0 24px}#skid-main .pl-btn.dark:hover{background:#3b4250}' +
+      '#skid-main :is(.pl-btn,.pl-x,.pl-in,a.pl-c,.pl-ranges button,.legend button):focus-visible{outline:2px solid #3b82f6;outline-offset:2px}' +
+      '.pl-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}#skid-main .pl-top h1{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}#skid-main .pl-top .sub{margin:0}.pl-acts{display:flex;flex-wrap:wrap;gap:8px}' +
+      '.pl-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}@media(min-width:900px){.pl-cols{grid-template-columns:340px minmax(0,1fr)}}' +
+      '.pl-p{padding:16px;margin-bottom:16px}.pl-cols .pl-p{margin-bottom:0}.pl-cols{margin-bottom:16px}.pl-p h2{font-size:18px;margin:0;color:#fff}' +
+      '.pl-p .pl-box{border:1px solid #353c48;border-radius:4px;aspect-ratio:auto;height:248px}.pl-p .pl-box img{width:216px;height:216px}.pl-p .pl-box img.pl-none{width:96px;height:96px}' +
+      '.pl-t{display:grid;grid-template-columns:1fr 1fr;margin:8px 0 0}.pl-t div{padding:10px 0;border-bottom:1px solid #353c48;min-width:0}.pl-t div:nth-last-child(-n+2){border:0;padding-bottom:0}' +
+      '.pl-t dt,.pl-bar dt{font-weight:400;font-size:13px;color:#9aa3b2}.pl-t dd{margin:0;font-size:20px;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.pl-t dd.small{font-size:15px}' +
+      '.pl-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}.pl-bar dl{display:flex;flex-wrap:wrap;gap:12px 32px;margin:0}.pl-bar dd{margin:0;font-weight:600;font-size:14px}' +
+      '.pl-gh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;color:#9aa3b2;font-size:13px}.pl-ranges{display:inline-flex;border:1px solid #353c48;border-radius:6px;overflow:hidden}' +
+      '.pl-ranges button{min-width:48px;min-height:44px;border:0;background:none;color:#e6e9ef;cursor:pointer}.pl-ranges button[aria-pressed=true]{background:#303642;font-weight:600}' +
+      '.pl-p .plot{position:relative;height:300px;margin-top:12px}.pl-p .plot canvas{width:100%;height:100%;display:block;touch-action:pan-y}' +
+      '.pl-p .tip{position:absolute;top:0;left:0;padding:8px 12px;border:1px solid #353c48;border-radius:4px;background:#303642;font-size:13px;pointer-events:none;white-space:nowrap}.pl-p .tip[hidden]{display:none}' +
+      '.pl-p .legend{display:flex;flex-wrap:wrap;justify-content:center}.pl-p .legend button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:0;background:none;color:#e6e9ef;font-size:14px;cursor:pointer}.pl-p .legend button::before{content:"";width:16px;height:2px;background:var(--c)}.pl-p .legend button[aria-pressed=false]{color:#9aa3b2;text-decoration:line-through}' +
+      '.pl-empty{display:grid;place-content:center;min-height:260px;text-align:center;color:#9aa3b2}' +
+      '.pl-own{display:flex;align-items:center;gap:16px;border-color:#3b82f6}.pl-own img{width:64px;height:64px;object-fit:contain;flex:none}.pl-own p{margin:4px 0 0;color:#b8c0cc;font-size:14px}' +
+      '.pl-bs{display:flex;gap:12px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}' +
+      '.pl-b{flex:none;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}' +
+      '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#3b82f6}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463}.pl-i small{color:#9aa3b2;font-size:12px}' +
+      '.pl-d{width:min(560px,calc(100vw - 32px));max-height:85vh;padding:20px;border:1px solid #353c48;border-radius:8px;background:#252a33;color:#e6e9ef;overflow:auto}.pl-d::backdrop{background:rgba(10,12,15,.7)}.pl-d h2{font-size:20px;margin:0 0 12px}.pl-d h3{font-size:15px;margin:16px 0 4px}' +
+      '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{width:64px;height:64px;font-size:12px}' +
+      '.pl-d .pl-dh{display:flex;justify-content:space-between;align-items:start}.pl-d .pl-dh .pl-x{position:static;border-radius:4px;flex:none}.pl-d input{width:100%;height:44px;padding:0 12px;border:1px solid #353c48;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px;margin:8px 0 12px}.pl-d .err{color:#f07178;min-height:20px;margin:0 0 8px;font-size:14px}' +
       // verify page
       '.vf-card{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:20px;margin-top:4px;max-width:620px}' +
       '.vf-card h2{margin:0 0 12px;color:#fff;font-size:19px}' +
@@ -284,6 +348,187 @@
       }
       get('/players.json').then(function (p) { show(p || []); })
         .catch(function () { scanPlayers().then(function (ps) { show(ps.map(function (p) { return { id: p.id, name: 'User ' + p.id, rap: p.rap, verified: false, avatar: p.avatar }; })); }).catch(function () { show([]); }); });
+    }
+
+    // ---- player lookup and profile ----
+    var NO_AVATAR = '<img class="pl-none" alt="" src="/favicon.svg">';
+    function tick(v) { return v ? '<span class="pl-vb" title="Verified">\u2713</span>' : ''; }
+    function dialog(title, html) {
+      var d = document.createElement('dialog');
+      d.className = 'pl-d';
+      d.innerHTML = '<div class="pl-dh"><h2>' + esc(title) + '</h2><button class="pl-x" aria-label="Close">\u00d7</button></div>' + html;
+      d.querySelector('.pl-x').onclick = function () { d.close(); };
+      d.onclick = function (e) { if (e.target === d) d.close(); };
+      d.onclose = function () { d.remove(); };
+      main.appendChild(d);
+      d.showModal();
+      return d;
+    }
+
+    function renderLookup() {
+      main.innerHTML = '<h1 style="text-align:center;margin-bottom:12px">Player Lookup</h1>' +
+        '<div class="pl-search"><input class="pl-in" type="text" aria-label="Search players" placeholder="Search players..." maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search"><button class="pl-x" aria-label="Clear search" hidden>\u00d7</button></div>' +
+        '<p class="sub pl-status" role="status">Loading players</p><div class="pl-g"></div>' +
+        '<div class="pl-miss"><p>Can\u2019t find your player?</p><button class="pl-btn dark">Add Player</button></div>';
+      var input = main.querySelector('.pl-in'), clear = main.querySelector('.pl-x'), status = main.querySelector('.pl-status'), grid = main.querySelector('.pl-g');
+      var names = null, faces = {}, timer = 0, LIMIT = 24;
+
+      function run() {
+        clearTimeout(timer);
+        var q = input.value.trim();
+        clear.hidden = !input.value;
+        history.replaceState(null, '', location.pathname + (q ? '?q=' + encodeURIComponent(q) : '')); // Back returns to these results
+        if (!names) return;
+        var all = searchNames(names, q), list = all.slice(0, LIMIT);
+        status.textContent = !q ? 'Type a username to find a player' : !all.length ? 'No player matches \u201c' + q + '\u201d' : all.length > LIMIT ? 'Showing the first ' + LIMIT + ' of ' + all.length + '. Type more to narrow it down' : all.length === 1 ? '1 player found' : all.length + ' players found';
+        grid.innerHTML = list.map(function (p) {
+          return '<a class="pl-c" href="/player?id=' + p.id + '"><div class="pl-n"><span>' + esc(p.n) + '</span>' + tick(p.v) + '</div>' +
+            '<div class="pl-box" data-id="' + p.id + '">' + (faces[p.id] ? '<img alt="" src="' + esc(faces[p.id]) + '"' + IMG + '>' : NO_AVATAR) + '</div></a>';
+        }).join('');
+        var need = list.filter(function (p) { return !faces[p.id]; }).map(function (p) { return p.id; });
+        if (need.length) get(API + '/v1/users/avatar-headshot?userIds=' + need.join(',') + '&size=150x150&format=Png&isCircular=false').then(function (j) {
+          (j.data || []).forEach(function (a) {
+            if (!a.imageUrl) return;
+            faces[a.targetId] = a.imageUrl;
+            var box = grid.querySelector('[data-id="' + Number(a.targetId) + '"]');
+            if (box) box.innerHTML = '<img alt="" src="' + esc(a.imageUrl) + '"' + IMG + '>';
+          });
+        }).catch(function () {}); // the grey emblem stays
+      }
+      input.value = new URLSearchParams(location.search).get('q') || '';
+      clear.hidden = !input.value;
+      input.oninput = function () { clear.hidden = !input.value; clearTimeout(timer); timer = setTimeout(run, 200); };
+      input.onkeydown = function (e) { if (e.key === 'Enter') run(); };
+      clear.onclick = function () { input.value = ''; run(); input.focus(); };
+      if (matchMedia('(hover: hover)').matches) input.focus(); // not on phones: the keyboard would cover the page
+
+      main.querySelector('.pl-miss button').onclick = function () {
+        var d = dialog('Add Player', '<form><p class="skid-muted" style="margin:0">New Roskid accounts show up in search after the daily update. To open one now, paste their Roskid profile link or user ID.</p>' +
+          '<input name="who" aria-label="Username, profile link or user ID" placeholder="Username, profile link or user ID" autocomplete="off" autocapitalize="none" maxlength="200"><p class="err" role="alert"></p><button class="pl-btn">Open player</button></form>');
+        var f = d.querySelector('form');
+        f.onsubmit = function (e) {
+          e.preventDefault();
+          var v = f.who.value.trim(), known = (names || {})[v.toLowerCase()], id = known ? known.id : (v.match(/^\d+$/) || v.match(/\/users\/(\d+)/i) || []).slice(-1)[0];
+          if (id) location.href = '/player?id=' + id;
+          else d.querySelector('.err').textContent = 'That name is not in today\u2019s list. Try their profile link or user ID';
+        };
+      };
+      Promise.all([get('/names.json'), get('/players.json').catch(function () { return []; })]).then(function (r) {
+        names = r[0];
+        r[1].forEach(function (p) { if (p.avatar) faces[p.id] = p.avatar; });
+        run();
+      }).catch(function () { status.textContent = 'Couldn\u2019t load the player list. Refresh to try again'; });
+    }
+
+    // Every collectible a player owns, 100 per page.
+    function allCollectibles(id, cursor, got) {
+      return get(API + '/v1/users/' + id + '/assets/collectibles?sortOrder=Asc&limit=100&cursor=' + encodeURIComponent(cursor || '')).then(function (j) {
+        got = (got || []).concat(j.data || []);
+        return j.nextPageCursor && got.length < 5000 ? allCollectibles(id, j.nextPageCursor, got) : got;
+      });
+    }
+
+    function renderPlayer(id) {
+      if (!/^\d+$/.test(String(id || ''))) { renderLookup(); return; }
+      loading('Player');
+      var quiet = function (fallback) { return function () { return fallback; }; };
+      Promise.all([
+        allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), get('/players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
+        get('/items.json').catch(quiet([])), get('/verified.json').catch(quiet([])),
+        get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({}))
+      ]).then(function (r) {
+        var failed = r[0] instanceof Error, hidden = failed && !!(r[6].data || []).length; // a private inventory answers 403 without CORS headers, so it looks like an outage. The avatar loading proves Roskid is up
+        var coll = failed ? [] : r[0], names = r[1], ranked = r[2];
+        var who = Object.keys(names).map(function (k) { return names[k]; }).filter(function (p) { return String(p.id) === String(id); })[0];
+        var baked = ranked.filter(function (p) { return String(p.id) === String(id); })[0] || {};
+        if (!who && !coll.length) {
+          main.innerHTML = header('Player not found', '') + '<div class="skid-box"><h2>No public data for user ' + esc(id) + '</h2><p class="skid-muted">New accounts appear after the daily update.</p><a class="pl-btn" href="/players">Back to Player Lookup</a></div>';
+          return;
+        }
+        if (failed && !hidden) throw r[0];
+        who = who || { n: baked.name || 'User ' + id };
+        var name = who.n, rap = hidden ? baked.rap || 0 : totalRap(coll), others = ranked.filter(function (p) { return String(p.id) !== String(id); });
+        var rank = rap > 0 ? others.filter(function (p) { return p.rap > rap; }).length + 1 : null;
+        var verified = who.v || baked.verified || r[5].map(String).indexOf(String(id)) >= 0;
+        var rarest = r[4].slice().sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); })[0];
+        var owns = !!rarest && coll.some(function (c) { return String(c.assetId) === String(rarest.id); });
+        var face = baked.avatar || (((r[6].data || [])[0]) || {}).imageUrl;
+        var seen = who.seen ? new Date(who.seen + 'T00:00:00Z') : null;
+        var utcDay = function (d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); };
+        var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, rarest: rarest && rarest.name, ownsRarest: owns });
+        var rows = (r[3][id] || []).slice();
+
+        // group copies: one card per item, with its serials
+        var byAsset = {}, items = [];
+        coll.forEach(function (c) {
+          var g = byAsset[c.assetId];
+          if (!g) { g = byAsset[c.assetId] = { id: c.assetId, name: c.name, rap: c.recentAveragePrice, n: 0, serials: [] }; items.push(g); }
+          g.n++;
+          if (c.serialNumber) g.serials.push(c.serialNumber);
+        });
+        items.sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); });
+
+        function tile(label, value, small) { return '<div><dt>' + label + '</dt><dd' + (small ? ' class="small"' : '') + '>' + value + '</dd></div>'; }
+        function pill(b) { return '<div class="pl-b' + (b.on ? '' : ' off') + '" style="--c:' + b.color + '" title="' + esc(b.need) + '">' + esc(b.label) + '<small>' + esc(b.kind) + '</small></div>'; }
+        var worth = hidden && !rap ? 'Private' : fmt(rap);
+        document.title = name + ' | skidmons';
+        main.innerHTML =
+          '<div class="pl-top"><div><h1>' + esc(name) + tick(verified) + '</h1><p class="sub">Skidmons Player Profile' + (who.u && who.u !== name ? ' \u00b7 @' + esc(who.u) : '') + '</p></div>' +
+          '<div class="pl-acts"><a class="pl-btn" href="/trades">Trade Ads</a><button class="pl-btn" data-open="history">History</button></div></div>' +
+          '<div class="pl-cols"><section class="pl-p" aria-label="Player card"><div class="pl-box">' + (face ? '<img alt="' + esc(name) + '\u2019s avatar" src="' + esc(face) + '"' + IMG + '>' : NO_AVATAR) + '</div><dl class="pl-t">' +
+          tile('Value', worth) + tile('Rank', rank ? '#' + rank : 'Unranked') + tile('RAP', worth) +
+          tile('Status', !seen ? 'Unknown' : Date.now() - seen < 3 * 864e5 ? 'Active' : 'Away') +
+          tile('Collectibles', hidden ? 'Private' : fmt(coll.length)) + tile('Previous Names', who.prev ? esc(who.prev.join(', ')) : 'None', true) + '</dl></section>' +
+          '<section class="pl-p" aria-label="History graph" id="pl-graph"></section></div>' +
+          '<section class="pl-p pl-bar" aria-label="Activity"><dl><div><dt>Last Seen Online</dt><dd>' + (seen ? utcDay(seen) : '-') + '</dd></div><div><dt>Location/Server</dt><dd>-</dd></div><div><dt>Trade Ads Created</dt><dd>-</dd></div></dl>' +
+          '<div class="pl-acts"><a class="pl-btn" href="' + API + '/users/' + id + '/profile" target="_blank" rel="noopener">View on Roskid</a></div></section>' +
+          (owns ? '<section class="pl-p pl-own"><img alt="" src="' + thumb(rarest.id) + '"' + IMG + '><div><h2>' + esc(rarest.name) + ' Owner</h2><p>This player currently owns the ' + esc(rarest.name) + '! Look for the ' + esc(rarest.name) + ' icon in their collectibles below.</p></div></section>' : '') +
+          '<section class="pl-p"><div class="pl-gh"><h2>Badges</h2><button class="pl-btn" data-open="badges">Badges</button></div><div class="pl-bs">' + (all.filter(function (b) { return b.on; }).map(pill).join('') || '<p class="skid-muted" style="margin:0">No badges yet</p>') + '</div></section>' +
+          '<h2 style="font-size:18px;color:#fff;margin:24px 0 12px">Collectibles' + (hidden ? '' : ', ' + fmt(coll.length)) + '</h2>' +
+          (items.length ? '<div class="skid-g">' + items.map(function (i) {
+            var serials = i.serials.sort(function (a, b) { return a - b; }), more = serials.length > 3 ? ' and ' + (serials.length - 3) + ' more' : '';
+            return '<a class="skid-c pl-i" href="/item?id=' + i.id + '"><img class="thumb" loading="lazy" alt="" src="' + thumb(i.id) + '"' + IMG + '><div class="b"><div class="n" title="' + esc(i.name) + '">' + esc(i.name || i.id) + '</div>' +
+              '<div class="p">R$ ' + fmt(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
+          }).join('') + '</div>' : '<p class="skid-muted">' + (hidden ? 'This player keeps their inventory private on Roskid' : 'No collectibles yet') + '</p>') +
+          '<p class="sub" style="margin-top:20px">Value matches RAP because Roskid has no separate value. Last seen, names and the graph update once a day.</p>';
+
+        main.querySelector('[data-open=badges]').onclick = function () {
+          var list = function (on) { return all.filter(function (b) { return b.on === on; }); };
+          var part = function (title, l) { return '<h3>' + title + ', ' + l.length + '</h3><ul>' + l.map(function (b) { return '<li>' + pill(b) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul>'; };
+          dialog('Badges', part('Earned', list(true)) + part('Locked', list(false)));
+        };
+        main.querySelector('[data-open=history]').onclick = function () {
+          dialog(name + '\u2019s history', rows.length ? '<table class="skid-t"><thead><tr><th>Day</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' + rows.slice().reverse().map(function (h) {
+            return '<tr><td>' + utcDay(new Date(h[0] + 'T00:00:00Z')) + '</td><td class="num">' + fmt(h[1]) + '</td><td class="num">' + fmt(h[2]) + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<p class="skid-muted">No history yet</p>');
+        };
+        drawHistory(document.getElementById('pl-graph'), rows, { value: rap, rap: rap, collectibles: hidden ? null : coll.length }, hidden);
+      }).catch(function () {
+        main.innerHTML = header('Couldn\u2019t load this player', '') + '<div class="skid-box"><p class="skid-muted">Roskid did not answer. Refresh to try again.</p></div>';
+      });
+    }
+
+    // Daily snapshots plus the live numbers as the last point. The chart itself is shared with the game.
+    function drawHistory(box, rows, live, hidden) {
+      function empty(text) { box.innerHTML = '<div class="pl-empty">' + text + '</div>'; }
+      if (!rows.length) { empty(hidden ? 'No history. This player\u2019s inventory is private' : 'No history yet. It starts once this player owns a collectible with RAP'); return; }
+      import('/game/public/chart.js').then(function (m) {
+        var now = Date.now();
+        var points = rows.map(function (h) { return { t: Math.min(new Date(h[0] + 'T00:00:00').getTime(), now - 1), value: h[1], rap: h[1], collectibles: h[2] }; });
+        points.push({ t: now, value: live.value, rap: live.rap, collectibles: live.collectibles });
+        var chart = m.historyChart(points, { left: 'R$', right: 'Items', overlap: true });
+        var DAYS = { '1w': 7, '1m': 30, '3m': 91, All: 0 }, d = function (t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+        box.innerHTML = '<div class="pl-gh"><div class="pl-ranges" role="group" aria-label="Range">' + Object.keys(DAYS).map(function (k) { return '<button data-r="' + k + '">' + k + '</button>'; }).join('') + '</div><span class="pl-when"></span></div>';
+        box.append(chart.plot, chart.legend);
+        function pick(k) {
+          var from = DAYS[k] ? now - DAYS[k] * 864e5 : points[0].t;
+          box.querySelectorAll('[data-r]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.r === k); });
+          box.querySelector('.pl-when').textContent = d(from) + ' \u2013 ' + d(now);
+          chart.setRange(from, now);
+        }
+        box.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { pick(b.dataset.r); }; });
+        pick('All');
+      }).catch(function () { empty('The graph couldn\u2019t load. Refresh to try again'); });
     }
 
     function renderTradeCalc() {
@@ -457,14 +702,15 @@
       'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by RAP.'); },
       'roblox-catalog': function () { renderGrid('Roskid Catalog', 'All Roskid limiteds tracked from public inventories.', false); },
       'free-roblox-limiteds': function () { renderGrid('Free Roskid Limiteds', 'Limiteds currently showing no RAP.', true); },
-      'players': function () { renderLeaderboard('Players', 'Roskid players ranked by inventory value.', 0); },
+      'players': renderLookup,
+      'player': function () { renderPlayer(new URLSearchParams(location.search).get('id')); },
       'leaderboard': function () { renderLeaderboard('Leaderboard', 'Top Roskid players by inventory value.', 0); },
       'halloffame': function () { renderLeaderboard('Hall of Fame', 'The highest-value Roskid players.', 10); },
       'tradecalculator': renderTradeCalc,
       'deals': renderDeals,
       'verify': renderVerify,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
-      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site stores no accounts and no personal data, and sets no tracking cookies. Use it at your own risk.' + DISCLAIM); },
+      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. A copy is refreshed once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
       'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.', false); },
@@ -483,7 +729,9 @@
 
     var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
     var k = pathKey(location.pathname);
+    var mPlayer = location.pathname.match(/\/player\/(\d+)\/?$/i);
     if (mItem) renderItemDetail(mItem[1]);
+    else if (mPlayer) renderPlayer(mPlayer[1]);
     else if (k === 'item') renderItemDetail(new URLSearchParams(location.search).get('id'));
     else if (REAL[k]) REAL[k]();
     else if (PLACEHOLDER[k]) placeholder(PLACEHOLDER[k]);
