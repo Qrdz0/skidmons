@@ -223,6 +223,12 @@
       '.skid-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:44px 24px;text-align:center;margin-top:10px}' +
       '.skid-box .ic{font-size:34px}.skid-box h2{margin:12px 0 8px;color:#fff;font-size:20px}' +
       '.tc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.tc-wrap{grid-template-columns:1fr}}' +
+      '.tc-pick{position:relative;flex:1 1 220px;max-width:360px}.tc-pick .skid-in{width:100%;min-height:44px}' +
+      '#tc-items{color-scheme:dark;position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:336px;margin:0;padding:4px;overflow-y:auto;list-style:none;background:#1e2024;border:1px solid #34383d;border-radius:6px;box-shadow:0 8px 20px rgba(0,0,0,.4)}' +
+      '#tc-items li{display:flex;align-items:center;gap:10px;min-height:48px;padding:4px 8px;border-radius:4px;font-size:14px;cursor:pointer}' +
+      '#tc-items li:hover,#tc-items li[aria-selected=true]{background:#34383d}' +
+      '#tc-items img{flex:none;width:40px;height:40px;object-fit:contain;background:#2b2f34;border-radius:4px}' +
+      '#tc-items span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tc-items b{color:#e05658}' +
       '.tc-side{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:14px}' +
       '.tc-side h3{margin:0 0 10px;font-size:15px;color:#fff}' +
       '.tc-list{list-style:none;padding:0;margin:0 0 10px;max-height:320px;overflow:auto}' +
@@ -609,14 +615,44 @@
 
     function renderTradeCalc() {
       main.innerHTML = header('Trade Calculator', 'Add Roskid limiteds to each side and compare total value.') +
-        '<div class="skid-bar"><input class="skid-in" id="tc-q" list="tc-items" placeholder="Type an item name\u2026"><button class="skid-btn" data-side="L">Add to yours</button><button class="skid-btn" data-side="R" style="background:#555">Add to theirs</button></div>' +
-        '<datalist id="tc-items"></datalist>' +
+        '<div class="skid-bar"><div class="tc-pick"><input class="skid-in" id="tc-q" role="combobox" aria-label="Item name" aria-autocomplete="list" aria-controls="tc-items" aria-expanded="false" autocomplete="off" spellcheck="false" placeholder="Type an item name\u2026"><ul id="tc-items" role="listbox" aria-label="Items" hidden></ul></div><button class="skid-btn" data-side="L">Add to yours</button><button class="skid-btn" data-side="R" style="background:#555">Add to theirs</button></div>' +
         '<div class="tc-wrap"><div class="tc-side"><h3>Your items \u2014 <span class="tc-tot" id="tc-tL">0</span></h3><ul class="tc-list" id="tc-L"></ul></div>' +
         '<div class="tc-side"><h3>Their items \u2014 <span class="tc-tot" id="tc-tR">0</span></h3><ul class="tc-list" id="tc-R"></ul></div></div>' +
         '<div class="tc-diff" id="tc-diff"></div>';
       var sides = { L: [], R: [] };
-      withItems(function (items) {
-        document.getElementById('tc-items').innerHTML = items.map(function (d) { return '<option value="' + esc(d.name || d.id) + '">'; }).join('');
+      var input = document.getElementById('tc-q'), list = document.getElementById('tc-items'), all = [], shown = [], active = -1;
+      function nameOf(d) { return String(d.name || d.id); }
+      function closeList() { list.hidden = true; active = -1; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+      function openList() {
+        var q = input.value.trim().toLowerCase();
+        if (all.some(function (d) { return nameOf(d).toLowerCase() === q; })) q = ''; // one is already picked: offer the others again
+        shown = all.filter(function (d) { return nameOf(d).toLowerCase().indexOf(q) >= 0; });
+        list.innerHTML = shown.map(function (d, i) { return '<li id="tc-o' + i + '" role="option" aria-selected="false" data-i="' + i + '"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '><span>' + esc(nameOf(d)) + '</span><b>' + fmt(d.value) + '</b></li>'; }).join('');
+        closeList();
+        list.hidden = !shown.length;
+        input.setAttribute('aria-expanded', String(!list.hidden));
+      }
+      function pick(i) { input.value = nameOf(shown[i]); closeList(); }
+      input.oninput = input.onclick = openList;
+      input.onblur = closeList;
+      list.onmousedown = function (e) { e.preventDefault(); }; // keep the input focused, so the list is still open for the click
+      list.onclick = function (e) { var o = e.target.closest('li'); if (o) pick(+o.dataset.i); };
+      input.onkeydown = function (e) {
+        if (e.key === 'Escape') closeList();
+        else if (e.key === 'Enter' && active >= 0) pick(active);
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (list.hidden) openList();
+          if (!shown.length) return;
+          if (active >= 0) list.children[active].setAttribute('aria-selected', 'false');
+          active = e.key === 'ArrowDown' ? (active + 1) % shown.length : (active <= 0 ? shown.length : active) - 1;
+          list.children[active].setAttribute('aria-selected', 'true');
+          list.children[active].scrollIntoView({ block: 'nearest' });
+          input.setAttribute('aria-activedescendant', 'tc-o' + active);
+        }
+      };
+      withItems(function (items) { // runs again when the live items arrive
+        all = items;
         var byName = {}; items.forEach(function (d) { byName[(d.name || '').toLowerCase()] = d; });
         function redraw() {
           ['L', 'R'].forEach(function (s) {
@@ -631,7 +667,7 @@
           document.getElementById('tc-diff').innerHTML = diff === 0 ? 'Even trade' : (diff > 0 ? 'You give <span style="color:#e05658">' + fmt(diff) + '</span> more value' : 'You gain <span style="color:#4caf50">' + fmt(-diff) + '</span> more value');
         }
         main.querySelectorAll('button[data-side]').forEach(function (b) { b.onclick = function () { var d = byName[(document.getElementById('tc-q').value || '').toLowerCase()]; if (d) { sides[b.dataset.side].push(d); redraw(); } }; });
-        main.addEventListener('click', function (e) { var r = e.target.closest('.rm'); if (r) { sides[r.dataset.s].splice(+r.dataset.i, 1); redraw(); } });
+        main.querySelector('.tc-wrap').onclick = function (e) { var r = e.target.closest('.rm'); if (r) { sides[r.dataset.s].splice(+r.dataset.i, 1); redraw(); } };
         redraw();
       });
     }
