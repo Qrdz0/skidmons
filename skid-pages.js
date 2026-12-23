@@ -65,7 +65,7 @@
   function badges(s) {
     var top = s.rank ? s.rank / s.total * 100 : Infinity, out = [];
     function add(label, kind, color, need, on) { out.push({ label: label, kind: kind, color: color, need: need, on: !!on }); }
-    add('\u2713', 'Verified', '#3b82f6', 'Verified on Roskid, or through the Skidmons Verify page', s.verified);
+    add('\u2713', 'Verified', '#3b82f6', 'Be verified on Roskid', s.verified);
     [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
     [[10, '#3b82f6'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
     [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' RAP. Value matches RAP on Roskid', s.rap >= b[0]); });
@@ -434,10 +434,10 @@
       var quiet = function (fallback) { return function () { return fallback; }; };
       Promise.all([
         allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), get('/players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
-        get('/items.json').catch(quiet([])), get('/verified.json').catch(quiet([])),
+        get('/items.json').catch(quiet([])),
         get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({}))
       ]).then(function (r) {
-        var failed = r[0] instanceof Error, hidden = failed && !!(r[6].data || []).length; // a private inventory answers 403 without CORS headers, so it looks like an outage. The avatar loading proves Roskid is up
+        var failed = r[0] instanceof Error, hidden = failed && !!(r[5].data || []).length; // a private inventory answers 403 without CORS headers, so it looks like an outage. The avatar loading proves Roskid is up
         var coll = failed ? [] : r[0], names = r[1], ranked = r[2];
         var who = Object.keys(names).map(function (k) { return names[k]; }).filter(function (p) { return String(p.id) === String(id); })[0];
         var baked = ranked.filter(function (p) { return String(p.id) === String(id); })[0] || {};
@@ -449,10 +449,10 @@
         who = who || { n: baked.name || 'User ' + id };
         var name = who.n, rap = hidden ? baked.rap || 0 : totalRap(coll), others = ranked.filter(function (p) { return String(p.id) !== String(id); });
         var rank = rap > 0 ? others.filter(function (p) { return p.rap > rap; }).length + 1 : null;
-        var verified = who.v || baked.verified || r[5].map(String).indexOf(String(id)) >= 0;
+        var verified = who.v || baked.verified;
         var rarest = r[4].slice().sort(function (a, b) { return (b.rap || 0) - (a.rap || 0); })[0];
         var owns = !!rarest && coll.some(function (c) { return String(c.assetId) === String(rarest.id); });
-        var face = baked.avatar || (((r[6].data || [])[0]) || {}).imageUrl;
+        var face = baked.avatar || (((r[5].data || [])[0]) || {}).imageUrl;
         var seen = who.seen ? new Date(who.seen + 'T00:00:00Z') : null;
         var utcDay = function (d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); };
         var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, rarest: rarest && rarest.name, ownsRarest: owns });
