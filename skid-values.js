@@ -13,6 +13,7 @@
   // GitHub busy or a broken file: use the copy the update job last checked, then RAP only
   function load(file) { return json(LIVE + file).catch(function () { return json('/' + file); }).catch(function () { return {}; }); }
   g.skidValues = function () { return Promise.all([load('values.json').then(cleanValues), load('tags.json').then(cleanTags)]); };
+  g.skidTeam = function () { return json(LIVE + 'team.json').then(function (ids) { return Array.isArray(ids) ? ids : []; }); }; // Value Team badges, [Roskid user id]
   g.skidValues.cleanValues = cleanValues;
   g.skidValues.cleanTags = cleanTags;
 })(globalThis);

@@ -9,8 +9,9 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `players.html` — player search. `player.html?id=` — a player's profile.
 - `rolibadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
 - `panel.html` — Value Team panel: item values, Rare and Projected. Saving commits to the separate
-  [skidmons-team-values](https://github.com/Qrdz0/skidmons-team-values) repository, so GitHub decides who gets in and the
-  team never has access to this one. The owner also gives out Value Team badges there (`team.json`, Roskid user ids).
+  [skidmons-team-values](https://github.com/Qrdz0/skidmons-team-values) repository, never to this one. The owner unlocks it
+  with a GitHub key for that repository and makes random passwords for the team. `passwords.json` there holds the key
+  encrypted with each password; `team.json` holds the Value Team badges (Roskid user ids). Check: `node panel.test.mjs`.
 
 ## Data
 `values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.

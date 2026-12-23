@@ -16,43 +16,40 @@
   <main>
     <h1 id="title">Value Team panel</h1>
     <form id="login" class="card">
-      <h2>Unlock with your GitHub key</h2>
-      <p>The owner picks who is on the Value Team. GitHub checks it, so there is no Skidmons password.</p>
-      <details>
-        <summary>I am on the Value Team</summary>
-        <ol>
-          <li>Accept the invite GitHub emailed you</li>
-          <li><a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Skidmons%20Value%20Team" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a>. Leave <strong>public_repo</strong> ticked and nothing else</li>
-          <li>Generate it, then paste it here</li>
-        </ol>
-        <p class="note">This key can also edit your own public GitHub projects, so keep it private.</p>
-      </details>
-      <details>
-        <summary>I am the owner</summary>
-        <ol>
-          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+values&amp;target_name=Qrdz0&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a></li>
-          <li>Under Repository access, pick Only select repositories, then <strong>skidmons-team-values</strong> and <strong>skidmons</strong></li>
-          <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
-          <li>Generate it, then paste it here</li>
-        </ol>
-      </details>
-      <label for="key">GitHub key</label>
-      <input id="key" type="password" autocomplete="off" spellcheck="false" required>
+      <h2>Unlock the panel</h2>
+      <label for="key">Password</label>
+      <input id="key" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
       <p class="error" id="login-error" role="alert"></p>
       <button>Unlock</button>
-      <p class="note">The key goes only to GitHub. It is never saved, so you paste it again next time. Do not share it with anyone.</p>
+      <p class="note">The owner gives out passwords. Do not share yours.</p>
+      <details>
+        <summary>I am the owner</summary>
+        <p>You unlock with a GitHub key, then make passwords for everyone else. You only set this up once.</p>
+        <ol>
+          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+passwords&amp;target_name=Qrdz0&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a>. All passwords stop working when it expires</li>
+          <li>Under Repository access, pick Only select repositories, then only <strong>skidmons-team-values</strong></li>
+          <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
+          <li>Generate it, then paste it in the password box</li>
+        </ol>
+      </details>
+    </form>
+    <form id="passwords" class="card" hidden>
+      <h2>Passwords</h2>
+      <p>Make a random password for each person. With it they can change values, Rare and Projected.</p>
+      <ul id="people" class="people"></ul>
+      <label for="person">Name</label>
+      <div class="add"><input id="person" autocomplete="off" spellcheck="false" maxlength="20" required><button>Make password</button></div>
+      <p class="note" id="passwords-status" role="status"></p>
+      <div id="made" hidden><code id="password"></code><button type="button" id="copy" class="quiet">Copy</button></div>
+      <p class="note">Names are public. Removing a password stops it here. If you no longer trust someone, also <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">delete the key on GitHub</a>, then make a new key and new passwords.</p>
     </form>
     <form id="team" class="card" hidden>
-      <h2>Value Team</h2>
-      <ol>
-        <li><a href="https://github.com/Qrdz0/skidmons-team-values/settings/access" target="_blank" rel="noopener noreferrer">Invite their GitHub account</a>. This is what lets them into the panel</li>
-        <li>Give their Roskid account the badge here. It shows on their Skidmons profile</li>
-      </ol>
-      <ul id="members"></ul>
+      <h2>Value Team badges</h2>
+      <p>The badge shows on their Skidmons profile. It does not open the panel.</p>
+      <ul id="members" class="people"></ul>
       <label for="member">Roskid username</label>
       <div class="add"><input id="member" autocomplete="off" spellcheck="false" required><button>Give badge</button></div>
       <p class="note" id="team-status" role="status"></p>
-      <p class="note">Removing a badge does not close the panel for them. Remove them on GitHub too.</p>
     </form>
     <section id="editor" hidden>
       <p class="note">Leave a value empty to use the item's RAP. RAP comes from Roskid sales, so it cannot be changed here. Values count on profiles, the leaderboard, the catalog, the item table and the trade calculator. Rare and Projected show as tags in the same places.</p>

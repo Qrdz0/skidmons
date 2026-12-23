@@ -494,7 +494,7 @@
         allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), get('/players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
         get('/items.json').catch(quiet([])),
         get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({})),
-        get('/team.json').catch(quiet([])) // Value Team badges, given in /panel
+        skidTeam().catch(quiet([])) // Value Team badges, given in /panel
       ]).then(function (r) {
         var failed = r[0] instanceof Error, hidden = failed && !!(r[5].data || []).length; // a private inventory answers 403 without CORS headers, so it looks like an outage. The avatar loading proves Roskid is up
         var coll = failed ? [] : r[0], names = r[1], ranked = r[2];

@@ -36,13 +36,13 @@ button:disabled { opacity: .5; cursor: default; }
 #items input[aria-invalid=true] { border-color: #f0b429; }
 .bar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; padding: 12px 0; background: #1b1f26; border-top: 1px solid #353c48; }
 #status { flex: 1 1 200px; font-size: 14px; }
-details { margin-bottom: 8px; border: 1px solid #353c48; border-radius: 6px; padding: 0 12px; }
+details { margin-top: 16px; border: 1px solid #353c48; border-radius: 6px; padding: 0 12px; }
 summary { display: flex; align-items: center; min-height: 44px; font-weight: 600; cursor: pointer; }
 summary::after { content: '+'; margin-left: auto; color: #9aa3b2; }
 details[open] summary::after { content: '\2212'; }
-details .note { margin: 0 0 12px; }
-label[for=key] { margin-top: 16px; }
 .add { display: flex; gap: 8px; }
 .add button { flex: none; }
-#members { list-style: none; margin: 0 0 12px; padding: 0; }
-#members li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.people { list-style: none; margin: 0 0 12px; padding: 0; }
+.people li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+#made { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#made code { flex: 1 1 220px; padding: 10px 12px; border: 1px solid #353c48; border-radius: 6px; background: #1b1f26; overflow-wrap: anywhere; user-select: all; }
