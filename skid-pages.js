@@ -76,10 +76,12 @@
       .sort(function (a, b) { return a.indexOf(q) - b.indexOf(q) || a.length - b.length || (a < b ? -1 : 1); })
       .map(function (k) { return names[k]; }).filter(function (p) { return seen[p.id] ? false : (seen[p.id] = true); });
   }
-  // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified }. Pure.
+  var OWNER_ID = 11; // "money", who runs Skidmons
+  // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner }. Pure.
   function badges(s) {
     var top = s.rank ? s.rank / s.total * 100 : Infinity, out = [];
     function add(label, kind, color, need, on) { out.push({ label: label, kind: kind, color: color, need: need, on: !!on }); }
+    if (s.owner) add('Owner', 'Skidmons', '#d9383a', 'Run Skidmons', true); // given, not earned, so nobody else sees it as locked
     add('\u2713', 'Verified', '#3b82f6', 'Be verified on Roskid', s.verified);
     [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
     [[10, '#3b82f6'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
@@ -124,6 +126,7 @@
     console.assert(searchNames(ns, 'TEN').map(function (p) { return p.id; }).join() === '1,3,2' && !searchNames(ns, ' ').length, 'searchNames order+dedupe+empty');
     var bs = badges({ rank: 1, total: 47, rap: 1000, count: 10 }).filter(function (b) { return b.on; }).map(function (b) { return b.label; }).join();
     console.assert(bs === '#1,#10,10%,25%,100+,500+,1K+,10+', 'badges thresholds');
+    console.assert(badges({ owner: true })[0].kind === 'Skidmons' && !badges({}).some(function (b) { return b.kind === 'Skidmons'; }), 'owner badge only for the owner');
     console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
@@ -450,6 +453,7 @@
 
     // Same list the profiles use, so this page can't drift from what players actually earn.
     var BADGE_HELP = {
+      Skidmons: ['Skidmons Owner', 'For the person who runs Skidmons. This one is given, not earned.'],
       Verified: ['Verified', 'Get the blue check on your Roskid account. Roskid decides who gets one.'],
       Rank: ['Rank', 'Climb the leaderboard. Your rank comes from the total value of everything you own, so trade up or collect more valuable items.'],
       Top: ['Top players', 'Same climb as Rank, measured against everyone on the leaderboard.'],
@@ -460,7 +464,7 @@
     function renderBadges() {
       loading('Skidmons Badges');
       get('/items.json').catch(function () { return []; }).then(function (items) {
-        var top = priced(items)[0], all = badges({ rarest: top && top.name }), groups = {};
+        var top = priced(items)[0], all = badges({ rarest: top && top.name, owner: true }), groups = {};
         all.forEach(function (b) { (groups[b.kind] = groups[b.kind] || []).push(b); });
         main.innerHTML = header('Skidmons Badges', all.length + ' badges. They show up on your profile on their own once you qualify, and your Roskid inventory has to be public.') +
           '<p style="margin:0 0 20px"><a class="pl-btn" href="/players">Find your profile</a></p>' +
@@ -507,7 +511,7 @@
         var face = baked.avatar || (((r[5].data || [])[0]) || {}).imageUrl;
         var seen = who.seen ? new Date(who.seen + 'T00:00:00Z') : null;
         var utcDay = function (d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); };
-        var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, rarest: rarest && rarest.name, ownsRarest: owns });
+        var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, owner: Number(id) === OWNER_ID, rarest: rarest && rarest.name, ownsRarest: owns });
         var rows = (r[3][id] || []).slice();
 
         // group copies: one card per item, with its serials
