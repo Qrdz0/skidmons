@@ -43,7 +43,7 @@ async function announce(webhook, changes, note) {
   try {
     for (let i = 0; i < embeds.length; i += 10) { // Discord takes 10 cards a message
       const r = await fetch(webhook, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ avatar_url: `${SITE}web-app-manifest-512x512.png`, allowed_mentions: { parse: [] }, embeds: embeds.slice(i, i + 10) }) });
+        body: JSON.stringify({ allowed_mentions: { parse: [] }, embeds: embeds.slice(i, i + 10) }) });
       if (!r.ok) throw new Error(`status ${r.status}`);
     }
     return true;
