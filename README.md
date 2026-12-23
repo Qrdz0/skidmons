@@ -21,3 +21,7 @@ reverse-proxies the Roskid API) — not used by the deployed site.
 Served by GitHub Pages at the apex domain in `CNAME` (`skidmons.xyz`).
 
 Not affiliated with, endorsed by, or sponsored by Rolimons or Roblox Corporation.
+
+## Game
+`game/` is a separate Node app (creature collecting, trades and collector profiles). GitHub Pages
+cannot run it. See `game/README.md`.
