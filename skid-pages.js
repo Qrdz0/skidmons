@@ -815,7 +815,7 @@
     }
     function notFound() { main.innerHTML = header('Page not found', '') + '<div class="skid-box"><h2>404 \u2014 nothing here</h2><div class="skid-muted">That page doesn\u2019t exist. <a href="/">Back to home</a>.</div></div>'; }
 
-    var DISCLAIM = '<p style="margin-top:16px;font-size:12px;color:#6b7075">Skidmons is a fan-made value tracker for the Roskid community and is not affiliated with Roskid, Rolimons, or Roblox Corporation.</p>';
+    var DISCLAIM = '<p class="legal" style="margin-top:16px;font-size:12px;color:#9a9a9a">Skidmons is endorsed by Roskid. It is not affiliated with or endorsed by Rolimons or Roblox Corporation.</p>';
     function isFree(d) { return !d.value && !d.rap; }
     var REAL = {
       'itemtable': function () { renderTable('Item Table', 'Every tracked Roskid limited, sortable by value or RAP.'); },
@@ -831,8 +831,8 @@
       'deals': renderDeals,
       'verify': renderVerify,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
-      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. A copy is refreshed once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.' + DISCLAIM); },
-      'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. This is a fan project, so replies are best-effort.' + DISCLAIM); },
+      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. Items and RAP are refreshed every 5 minutes, names and last seen once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.' + DISCLAIM); },
+      'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Reach out through the Roskid community Discord. Replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
       'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.'); },
       'free-roblox-items': function () { renderGrid('Free Roskid Items', 'Items with no value or RAP yet.', isFree); },
