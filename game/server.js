@@ -149,9 +149,13 @@ function loadUser(req, _res, next) {
 const auth = (req, _res, next) => next(req.user ? undefined : new HttpError(401, 'Log in first'));
 const admin = (req, _res, next) => next(req.user?.is_admin ? undefined : new HttpError(req.user ? 403 : 401, 'Admins only'));
 
+// Image of a user's most valuable Skidmon, for lists and the nav.
+const TOP_IMAGE = '(SELECT s.image_url FROM inventory i JOIN skidmons s ON s.id = i.skidmon_id WHERE i.user_id = users.id ORDER BY s.base_value DESC LIMIT 1) AS image_url';
+
 const publicMe = (u) => ({
   id: u.id, username: u.username, bio: u.bio, shards: u.shards, value: u.value, rap: u.rap,
   collectibles: u.collectibles_count, is_verified: u.is_verified, is_admin: u.is_admin,
+  image_url: sql(`SELECT ${TOP_IMAGE} FROM users WHERE id = ?`).get(u.id).image_url,
   daily_ready: !sql("SELECT 1 FROM events WHERE user_id = ? AND kind = 'daily' AND created_at > datetime('now', '-1 day')").get(u.id),
 });
 const me = (id) => publicMe(sql('SELECT * FROM users WHERE id = ?').get(id));
@@ -182,6 +186,7 @@ const limiter = (windowMs, limit) => rateLimit({
 });
 const authLimit = limiter(15 * 60e3, 20);
 const writeLimit = limiter(60e3, 90);
+const addPlayerLimit = limiter(60 * 60e3, 30);
 
 const api = express.Router();
 app.use('/api', limiter(60e3, 300), api);
@@ -201,10 +206,15 @@ api.post('/register', authLimit, async (req, res) => {
   res.status(201).json(me(id));
 });
 
+// Tracked collectors are users with an empty password_hash: a page someone added for a name that has
+// not registered. Nobody can log in to one, and registering with that name takes the page over.
 function createUser(username, passwordHash) {
   return tx(() => {
-    if (sql('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'That username is taken');
-    const { id } = sql('INSERT INTO users (username, password_hash, shards) VALUES (?, ?, ?) RETURNING id').get(username, passwordHash, START_SHARDS);
+    const existing = sql('SELECT id, password_hash FROM users WHERE username = ?').get(username);
+    if (existing?.password_hash) fail(409, 'That username is taken');
+    const { id } = existing
+      ? sql("UPDATE users SET username = ?, password_hash = ?, shards = ?, bio = '', is_verified = 0, created_at = CURRENT_TIMESTAMP WHERE id = ? RETURNING id").get(username, passwordHash, START_SHARDS, existing.id)
+      : sql('INSERT INTO users (username, password_hash, shards) VALUES (?, ?, ?) RETURNING id').get(username, passwordHash, START_SHARDS);
     logEvent(id, 'join');
     touch(id);
     refreshStats(id);
@@ -216,7 +226,7 @@ api.post('/login', authLimit, async (req, res) => {
   const { username, password } = req.body;
   if (typeof username !== 'string' || typeof password !== 'string' || password.length > 128) fail(400, 'Enter your username and password');
   const user = sql('SELECT id, password_hash FROM users WHERE username = ?').get(username);
-  if (!await checkPassword(password, user?.password_hash ?? DUMMY_HASH) || !user) fail(401, 'Wrong username or password');
+  if (!await checkPassword(password, user?.password_hash || DUMMY_HASH) || !user?.password_hash) fail(401, 'Wrong username or password');
   startSession(res, user.id);
   touch(user.id);
   tx(() => refreshStats(user.id));
@@ -237,7 +247,8 @@ api.post('/profile', auth, writeLimit, (req, res) => {
   if (typeof bio !== 'string' || bio.length > 200) fail(400, 'Bios are up to 200 characters');
   tx(() => {
     if (username !== req.user.username) {
-      if (sql('SELECT 1 FROM users WHERE username = ? AND id <> ?').get(username, req.user.id)) fail(409, 'That username is taken');
+      if (sql("SELECT 1 FROM users WHERE username = ? AND id <> ? AND password_hash <> ''").get(username, req.user.id)) fail(409, 'That username is taken');
+      sql("DELETE FROM users WHERE username = ? AND password_hash = ''").run(username); // an unclaimed page does not block a rename
       const names = [req.user.username, ...req.user.previous_names.split(', ').filter(Boolean)].slice(0, 5).join(', ');
       sql('UPDATE users SET username = ?, previous_names = ? WHERE id = ?').run(username, names, req.user.id);
     }
@@ -322,9 +333,26 @@ api.get('/feed', (_req, res) => res.json(sql(`SELECT e.id, e.kind, e.created_at,
   FROM events e JOIN users u ON u.id = e.user_id LEFT JOIN users o ON o.id = e.other_user_id LEFT JOIN skidmons s ON s.id = e.skidmon_id
   WHERE e.kind IN ('join', 'trade') OR (e.kind = 'roll' AND s.rarity <> 'Common') ORDER BY e.id DESC LIMIT 50`).all()));
 
+api.get('/users/search', (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 20) : '';
+  if (!q) return res.json([]);
+  // instr, not LIKE: usernames contain underscores, which LIKE treats as a wildcard.
+  // shortcut: scans every username, add an FTS5 trigram index past ~100k users.
+  res.json(sql(`SELECT id, username, is_verified, ${TOP_IMAGE} FROM users
+    WHERE instr(lower(username), lower(?1)) > 0 ORDER BY instr(lower(username), lower(?1)), length(username), username LIMIT 24`).all(q));
+});
+
+api.post('/players/add', auth, addPlayerLimit, (req, res) => {
+  const username = checkUsername(req.body.username);
+  const existing = sql('SELECT id FROM users WHERE username = ?').get(username);
+  if (existing) return res.json({ id: existing.id, created: false });
+  const { id } = sql("INSERT INTO users (username, password_hash, bio) VALUES (?, '', 'Tracked collector') RETURNING id").get(username);
+  res.status(201).json({ id, created: true });
+});
+
 const BOARD = (order) => `SELECT RANK() OVER (ORDER BY ${order}) AS rank, id, username, is_verified, value, rap, collectibles_count AS collectibles,
-    (SELECT s.image_url FROM inventory i JOIN skidmons s ON s.id = i.skidmon_id WHERE i.user_id = users.id ORDER BY s.base_value DESC LIMIT 1) AS image_url
-  FROM users ORDER BY ${order}, id LIMIT ?`;
+    ${TOP_IMAGE}
+  FROM users WHERE password_hash <> '' ORDER BY ${order}, id LIMIT ?`;
 const BY_VALUE = BOARD('value DESC, rap DESC');
 const BY_RAP = BOARD('rap DESC, value DESC');
 api.get('/leaderboard/value', (req, res) => res.json(sql(req.query.sort === 'rap' ? BY_RAP : BY_VALUE).all(100)));
@@ -347,6 +375,7 @@ api.get('/user/:id/profile-full', auth, (req, res) => {
   const u = sql(`SELECT *, COALESCE(last_seen_at > datetime('now', ?), 0) AS online FROM users WHERE id = ?`).get(`-${ONLINE_MINUTES} minutes`, id) ?? fail(404, 'No such collector');
   const inventory = vaultOf(id);
   const pulls = sql("SELECT DISTINCT s.rarity FROM events e JOIN skidmons s ON s.id = e.skidmon_id WHERE e.user_id = ? AND e.kind = 'roll'").all(id);
+  const rarest = sql('SELECT id, name, image_url FROM skidmons ORDER BY base_value DESC LIMIT 1').get();
   const rank = rankOf(u);
   const badges = badgesFor({
     value: u.value, rap: u.rap, collectibles: u.collectibles_count, is_verified: u.is_verified, rank,
@@ -355,11 +384,12 @@ api.get('/user/:id/profile-full', auth, (req, res) => {
   });
   res.json({
     user: {
-      id, username: u.username, is_verified: u.is_verified, bio: u.bio, previous_names: u.previous_names,
+      id, username: u.username, is_tracked: !u.password_hash, is_verified: u.is_verified, bio: u.bio, previous_names: u.previous_names,
       status: u.online ? 'Online' : 'Offline', last_seen_at: u.last_seen_at,
       value: u.value, rap: u.rap, rank, collectibles: u.collectibles_count,
       trade_ads_count: sql('SELECT COUNT(*) AS n FROM trade_ads WHERE user_id = ?').get(id).n,
     },
+    owner_of: inventory[0]?.id === rarest.id ? rarest : null, // vaults are sorted by value, so the rarest is always first
     showcase: inventory[0] ? { ...inventory[0], copies: undefined, serial: inventory[0].copies[0].serial } : null,
     badges: badges.filter((b) => b.earned),
     all_badges: badges,
@@ -485,7 +515,7 @@ api.delete('/admin/badges/config/:id', admin, writeLimit, (req, res) => {
 });
 
 api.post('/admin/recalculate-values', admin, writeLimit, (_req, res) => {
-  const ids = sql('SELECT id FROM users').all();
+  const ids = sql("SELECT id FROM users WHERE password_hash <> ''").all();
   tx(() => ids.forEach(({ id }) => refreshStats(id)));
   res.json({ updated: ids.length });
 });
@@ -501,7 +531,7 @@ api.post('/admin/users/:id/verified', admin, writeLimit, (req, res) => {
 api.use((_req, _res, next) => next(new HttpError(404, 'Not found')));
 
 // Client-side routes all load the same page.
-app.get(['/leaderboard', '/index', '/trades', '/feed', '/users/:id'], (_req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
+app.get(['/search', '/players', '/player/:id', '/users/:id', '/leaderboard', '/index', '/trades', '/trade-ads', '/feed'], (_req, res) => res.sendFile(path.join(PUBLIC, 'index.html')));
 app.use((_req, res) => res.status(404).sendFile(path.join(PUBLIC, 'index.html')));
 
 app.use((err, _req, res, _next) => {
@@ -517,11 +547,11 @@ async function ensureAdmin() {
   if (!name || !password) return;
   if (password.length < 12) throw new Error('ADMIN_PASSWORD must be at least 12 characters');
   const existing = sql('SELECT id, password_hash FROM users WHERE username = ?').get(name);
-  if (existing && !await checkPassword(password, existing.password_hash)) {
+  if (existing?.password_hash && !await checkPassword(password, existing.password_hash)) {
     console.error('ADMIN_USERNAME exists with a different password, so it was not made admin');
     return;
   }
-  const id = existing?.id ?? createUser(checkUsername(name), await hashPassword(password));
+  const id = existing?.password_hash ? existing.id : createUser(checkUsername(name), await hashPassword(password));
   sql('UPDATE users SET is_admin = 1 WHERE id = ?').run(id);
 }
 

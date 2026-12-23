@@ -151,6 +151,48 @@ test('rename keeps the old name, delete removes everything', async () => {
   assert.equal((await c('GET', '/api/me')).body, null);
 });
 
+test('search is literal, case-insensitive and never lists everyone', async () => {
+  await join('Snail_King');
+  await join('snailXking');
+  const find = async (q) => (await client()('GET', `/api/users/search?q=${encodeURIComponent(q)}`)).body.map((u) => u.username);
+  assert.deepEqual(await find('SNAIL_'), ['Snail_King']); // _ is not a wildcard
+  assert.deepEqual(await find(''), []);
+  assert.deepEqual(await find('%'), []);
+  assert.deepEqual(await find("' OR 1=1 --"), []);
+  assert.deepEqual((await client()('GET', '/api/users/search?q[]=a')).body, []);
+  assert.equal((await client()('GET', '/api/users/search?q=snail_king')).body[0].password_hash, undefined);
+});
+
+test('added players: created once, cannot log in, stay unranked, claimed by registering', async () => {
+  const c = await join('scout');
+  assert.equal((await client()('POST', '/api/players/add', { username: 'ghosty' })).status, 401);
+  assert.equal((await c('POST', '/api/players/add', { username: 'a b' })).status, 400);
+  const added = (await c('POST', '/api/players/add', { username: 'Ghosty' })).body;
+  assert.deepEqual([added.created, (await c('POST', '/api/players/add', { username: 'gHOSTY' })).body], [true, { id: added.id, created: false }]);
+  const { user, history, badges } = await profile(c, added.id);
+  assert.deepEqual([user.value, user.rap, user.collectibles, user.bio, user.status, user.is_tracked, history.length, badges.length], [0, 0, 0, 'Tracked collector', 'Offline', true, 0, 0]);
+  for (const password of ['', 'password1']) assert.equal((await client()('POST', '/api/login', { username: 'Ghosty', password })).status, 401);
+  assert.ok(!(await c('GET', '/api/leaderboard/value')).body.some((u) => u.id === added.id));
+
+  sql('UPDATE users SET is_verified = 1 WHERE id = ?').run(added.id);
+  const owner = await join('ghosty');
+  assert.equal(owner.id, added.id);
+  const claimed = (await profile(owner, owner.id)).user;
+  assert.deepEqual([claimed.username, claimed.bio, claimed.is_tracked, Boolean(claimed.is_verified)], ['ghosty', '', false, false]); // a claim never inherits the check
+  assert.equal((await client()('POST', '/api/register', { username: 'ghosty', password: 'password1', accept_terms: true })).status, 409);
+
+  await c('POST', '/api/players/add', { username: 'wanted_name' });
+  assert.equal((await c('POST', '/api/profile', { username: 'wanted_name', bio: '' })).status, 200);
+});
+
+test('owner callout only for the rarest Skidmon', async () => {
+  const c = await join('rich');
+  give(c.id, 11);
+  assert.equal((await profile(c, c.id)).owner_of, null);
+  give(c.id, 12);
+  assert.equal((await profile(c, c.id)).owner_of.name, 'Skidrax');
+});
+
 test('admin: gated, thresholds apply live, recalculate repairs tampered rows', async () => {
   const c = await join('dora');
   for (const [m, p] of [['GET', '/api/admin/value-team'], ['GET', '/api/admin/badges/config'], ['POST', '/api/admin/badges/config'], ['DELETE', '/api/admin/badges/config/1'], ['POST', '/api/admin/recalculate-values'], ['POST', `/api/admin/users/${c.id}/verified`]]) {

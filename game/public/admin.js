@@ -56,7 +56,7 @@ const badgeRow = (b) => el('tr', {},
 
 const teamRow = (u) => el('tr', {}, el('td', { class: 'num' }, `#${u.rank}`), el('td', {}, userLink(u.id, u.username, u.is_verified, u.image_url && svg(u.image_url, 'sprite small'))),
   el('td', { class: 'right value' }, fmt(u.value)), el('td', { class: 'right rap' }, fmt(u.rap)),
-  el('td', {}, el('div', { class: 'row' }, el('a', { class: 'button', href: `/users/${u.id}` }, 'Inspect profile'),
+  el('td', {}, el('div', { class: 'row' }, el('a', { class: 'button', href: `/player/${u.id}` }, 'Inspect profile'),
     el('button', { type: 'button', class: 'quiet', onclick: action(async () => { await api(`/admin/users/${u.id}/verified`, { verified: !u.is_verified }); render(); }) }, u.is_verified ? 'Remove verified' : 'Verify'))));
 
 let sortBy = 'value';

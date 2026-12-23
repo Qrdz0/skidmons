@@ -1,8 +1,9 @@
-import { el, api, svg, icon, sprite, fmt, utc, day, ago, count, names, toast, action, dialog, form, verifiedMark, userLink, rarity, badge } from './common.js';
+import { el, api, svg, icon, sprite, showcaseImage, fmt, utc, day, ago, count, names, toast, action, dialog, form, verifiedMark, userLink, rarity, badge } from './common.js';
 import { historyChart } from './chart.js';
 
 const view = document.getElementById('view');
 const account = document.getElementById('account');
+const menu = document.getElementById('menu');
 let me = null;
 let indexData = null;
 const loadIndex = async (fresh = false) => (indexData = (!fresh && indexData) || await api('/index'));
@@ -12,11 +13,20 @@ const loadIndex = async (fresh = false) => (indexData = (!fresh && indexData) ||
 function setMe(user) {
   me = user;
   account.replaceChildren(...(me
-    ? [me.is_admin ? el('a', { class: 'button quiet', href: '/admin' }, 'Admin') : '', el('span', { class: 'meta num' }, `${fmt(me.shards)} shards`), userLink(me.id, me.username, me.is_verified),
-      el('button', { class: 'quiet', type: 'button', onclick: action(async () => { await api('/logout', {}); setMe(null); route(); }) }, 'Log out')]
+    ? [el('span', { class: 'meta num wide-text' }, `${fmt(me.shards)} shards`), userLink(me.id, el('span', { class: 'me' }, me.username), me.is_verified, svg(me.image_url ?? '/sprites.svg#emblem', 'sprite small'))]
     : [el('button', { class: 'quiet', type: 'button', onclick: () => authDialog('login') }, 'Log in'),
-      el('button', { type: 'button', onclick: () => authDialog('register') }, 'Join')]));
+      el('button', { class: 'wide-text', type: 'button', onclick: () => authDialog('register') }, 'Join')]));
+  const link = (href, label) => el('a', { href }, label);
+  menu.replaceChildren(
+    el('div', { class: 'narrow-text' }, [...document.querySelectorAll('.nav a')].map((a) => a.cloneNode(true))),
+    link('/feed', 'Feed'),
+    me ? '' : el('button', { type: 'button', onclick: () => authDialog('register') }, 'Join'),
+    me ? el('button', { type: 'button', onclick: () => editProfile(me) }, 'Settings') : '',
+    me?.is_admin ? link('/admin', 'Admin') : '',
+    link('/terms', 'Terms'), link('/privacy', 'Privacy'),
+    me ? el('button', { type: 'button', onclick: action(async () => { await api('/logout', {}); setMe(null); route(); }) }, 'Log out') : '');
 }
+menu.addEventListener('click', (e) => { if (e.target.closest('a, button')) menu.hidePopover(); });
 
 const field = (label, props, tag = 'input') => el('label', {}, label, el(tag, { required: true, ...props }));
 
@@ -76,22 +86,26 @@ async function rollPage() {
 
   const daily = el('button', { class: 'quiet', type: 'button', onclick: action(async () => {
     setMe(await api('/daily', {}));
+    showBalance();
     toast(`${fmt(data.daily_shards)} shards added`);
     daily.hidden = true;
   }) }, `Claim ${fmt(data.daily_shards)} daily shards`);
   daily.hidden = !me?.daily_ready;
+  const balance = el('p', { class: 'sub num', hidden: !me }, `You have ${fmt(me?.shards ?? 0)} shards`);
+  const showBalance = () => { balance.textContent = `You have ${fmt(me.shards)} shards`; };
 
   const roll = el('button', { type: 'button', onclick: action(async () => {
     if (needLogin('Log in or join to roll. New accounts start with 1,000 shards')) return;
     const r = await api('/roll', {});
     setMe(r.me);
+    showBalance();
     pull.style.setProperty('--c', r.skidmon.color);
     pull.replaceChildren(sprite(r.skidmon), el('h2', {}, r.skidmon.name), el('p', { class: 'row' }, rarity(r.skidmon.rarity), el('span', { class: 'serial' }, `#${r.serial}`)),
       el('p', { class: 'sub' }, r.skidmon.description), el('p', { class: 'num' }, `Value ${fmt(r.skidmon.base_value)}, RAP ${fmt(r.skidmon.rap_value)}`));
   }) }, `Roll for ${data.roll_cost} shards`);
 
   return ['Roll', el('h1', {}, 'Roll a Skidmon'),
-    el('div', { class: 'machine' }, pull, el('div', { class: 'stack' }, roll, daily,
+    el('div', { class: 'machine' }, pull, el('div', { class: 'stack' }, balance, roll, daily,
       el('section', { class: 'panel' }, el('h2', {}, 'Odds per roll'),
         el('ul', { class: 'list' }, data.odds.map((o) => el('li', { class: 'spread' }, rarity(o.rarity), el('span', { class: 'num' }, `${o.percent}%`)))))))];
 }
@@ -128,13 +142,73 @@ async function ownersDialog(s) {
   } catch (err) { list.replaceChildren(el('p', { class: 'error' }, err.message)); }
 }
 
+// --- player lookup ---
+
+function playerCard(u) {
+  return el('a', { class: 'player-card', href: `/player/${u.id}` },
+    el('span', { class: 'player-name' }, u.username, u.is_verified ? verifiedMark() : null),
+    el('span', { class: 'showcase' }, showcaseImage(u.image_url)));
+}
+
+function lookupPage() {
+  const status = el('p', { class: 'sub center', role: 'status' });
+  const grid = el('div', { class: 'players' });
+  const input = el('input', { type: 'text', class: 'search-input', 'aria-label': 'Search collectors', placeholder: 'Search collectors...', maxlength: 20, autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search' });
+  const clear = el('button', { type: 'button', class: 'search-clear', 'aria-label': 'Clear search', onclick: () => { input.value = ''; run(); input.focus(); } }, icon('close'));
+  let timer = 0;
+  let latest = 0;
+
+  async function run() {
+    clearTimeout(timer);
+    const mine = ++latest; // answers can arrive out of order; only the newest search may draw
+    const q = input.value.trim();
+    clear.hidden = !input.value;
+    history.replaceState(null, '', location.pathname + (q ? `?q=${encodeURIComponent(q)}` : '')); // so Back returns to these results
+    if (!q) { status.textContent = 'Type a username to find a collector'; return grid.replaceChildren(); }
+    status.textContent = 'Searching';
+    let found = [];
+    let message;
+    try {
+      found = await api(`/users/search?q=${encodeURIComponent(q)}`);
+      message = found.length === 24 ? 'Showing the first 24. Type more to narrow it down' : found.length ? `${count(found.length, 'collector')} found` : `No collector matches "${q}"`;
+    } catch (err) { message = err.message; }
+    if (mine !== latest) return;
+    status.textContent = message;
+    grid.replaceChildren(...found.map(playerCard));
+  }
+  input.addEventListener('input', () => {
+    clear.hidden = !input.value;
+    clearTimeout(timer);
+    timer = setTimeout(() => input.isConnected && run(), 200);
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
+  input.value = new URLSearchParams(location.search).get('q') ?? '';
+  run();
+  if (matchMedia('(hover: hover)').matches) requestAnimationFrame(() => input.focus()); // not on phones: the keyboard would cover the page
+
+  return ['Player search', el('h1', { class: 'sr-only' }, 'Player search'), el('div', { class: 'search' }, input, clear), status, grid,
+    el('div', { class: 'missing' }, el('p', { class: 'meta' }, "Can't find your player?"), el('button', { type: 'button', class: 'quiet pill', onclick: () => addPlayerDialog(input.value.trim()) }, 'Add Player'))];
+}
+
+function addPlayerDialog(username) {
+  if (needLogin('Log in to add a player')) return;
+  const box = dialog('Add Player', form([
+    el('p', { class: 'sub' }, 'Adds a page for a collector who has not joined yet. They can claim it by registering with that username'),
+    field('Username', { name: 'username', value: username, pattern: '[A-Za-z0-9_]{3,20}', title: '3 to 20 letters, numbers or underscores', maxlength: 20, autocapitalize: 'none', autocomplete: 'off' }),
+  ], 'Add Player', async (f) => {
+    const { id, created } = await api('/players/add', { username: f.username.value });
+    go(`/player/${id}`);
+    toast(created ? 'Player added' : 'That player is already here');
+  }));
+}
+
 // --- leaderboard and feed ---
 
 async function leaderboardPage() {
   const byRap = new URLSearchParams(location.search).get('sort') === 'rap';
   const rows = await api(`/leaderboard/value${byRap ? '?sort=rap' : ''}`);
   const sort = (label, rap) => el('button', { type: 'button', 'aria-pressed': String(rap === byRap), onclick: () => go(rap ? '/leaderboard?sort=rap' : '/leaderboard') }, label);
-  return ['Leaderboard', el('div', { class: 'spread' }, el('h1', {}, 'Leaderboard'), el('div', { class: 'toggles', role: 'group', 'aria-label': 'Rank by' }, sort('Value', false), sort('RAP', true))),
+  return ['Players', el('div', { class: 'spread' }, el('h1', {}, 'Top players'), el('div', { class: 'toggles', role: 'group', 'aria-label': 'Rank by' }, sort('Value', false), sort('RAP', true))),
     el('section', { class: 'panel' }, rows.length ? boardTable(rows) : el('p', { class: 'empty' }, 'No collectors yet'))];
 }
 
@@ -195,14 +269,20 @@ function adCard(ad) {
 }
 
 async function tradesPage() {
-  const [ads, offers] = await Promise.all([api('/trade-ads'), me ? api('/trades') : []]);
+  if (!me) return ['Trading', el('div', { class: 'panel empty' }, el('h1', {}, 'Log in to see your trades'), el('button', { type: 'button', onclick: () => authDialog('login') }, 'Log in'))];
+  const offers = await api('/trades');
   const incoming = offers.filter((t) => t.receiver_id === me.id);
   const outgoing = offers.filter((t) => t.sender_id === me.id);
   const group = (title, list, card, none) => el('section', { class: 'stack' }, el('h2', {}, title), list.length ? list.map(card) : el('p', { class: 'panel sub' }, none));
-  return ['Trades', el('div', { class: 'spread' }, el('h1', {}, 'Trade hub'), el('button', { type: 'button', onclick: action(newAdDialog) }, 'Post a trade ad')),
-    me && group('Offers for you', incoming, offerCard, 'No offers waiting for you'),
-    outgoing.length > 0 && group('Offers you sent', outgoing, offerCard),
-    group('Trade ads', ads, adCard, 'No trade ads yet. Post one to say what you have and what you want')];
+  return ['Trading', el('h1', {}, 'Your trades'),
+    group('Offers for you', incoming, offerCard, 'No offers waiting for you'),
+    group('Offers you sent', outgoing, offerCard, 'You have no open offers. Find a collector and press Send Trade on their profile')];
+}
+
+async function tradeAdsPage() {
+  const ads = await api('/trade-ads');
+  return ['Trade ads', el('div', { class: 'spread' }, el('h1', {}, 'Trade ads'), el('button', { type: 'button', onclick: action(newAdDialog) }, 'Post a trade ad')),
+    ads.length ? ads.map(adCard) : el('p', { class: 'panel sub' }, 'No trade ads yet. Post one to say what you have and what you want')].flat();
 }
 
 // Pick copies per species. The highest serials go first, so low numbers are kept back.
@@ -259,7 +339,7 @@ const RANGES = { '1w': 7, '1m': 30, '3m': 90, All: null };
 
 function historyPanel(history, user) {
   const points = history.map((h) => ({ ...h, t: utc(h.recorded_at).getTime() }));
-  if (!points.length) points.push({ t: Date.now() - 1000, value: user.value, rap: user.rap, collectibles: user.collectibles });
+  if (!points.length) return el('section', { class: 'panel graph empty', 'aria-label': 'Value history' }, el('p', {}, 'No history yet'), el('p', { class: 'meta' }, `The graph starts once ${user.username} joins and rolls a Skidmon`));
   const chart = historyChart(points);
   const label = el('span', { class: 'meta' });
   const buttons = Object.entries(RANGES).map(([name, days]) => el('button', { type: 'button', onclick: (e) => pick(e.currentTarget, days) }, name));
@@ -267,7 +347,7 @@ function historyPanel(history, user) {
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
     const now = Date.now();
     const from = days ? now - days * 864e5 : points[0].t;
-    label.textContent = `${day(new Date(from))} - ${day(new Date(now))}`;
+    label.textContent = `${day(new Date(from))} \u2013 ${day(new Date(now))}`;
     chart.setRange(from, now);
   }
   pick(buttons.at(-1), null);
@@ -315,7 +395,7 @@ function vaultCard(s, own) {
 }
 
 async function profilePage(id) {
-  const { user, showcase, badges, all_badges: all, history, inventory } = await api(`/user/${id}/profile-full`);
+  const { user, showcase, owner_of: rarest, badges, all_badges: all, history, inventory } = await api(`/user/${id}/profile-full`);
   const own = user.id === me?.id;
   const stat = (label, ...value) => el('div', {}, el('dt', {}, label), el('dd', {}, value));
   const adsButton = () => el('button', { type: 'button', onclick: action(() => adsDialog(user)) }, 'Trade Ads');
@@ -323,30 +403,34 @@ async function profilePage(id) {
   return [user.username,
     el('header', { class: 'spread' },
       el('div', {}, el('div', { class: 'row' }, el('h1', {}, user.username), user.is_verified ? verifiedMark() : null,
-        el('a', { class: 'button icon-button', href: `/users/${user.id}`, target: '_blank', 'aria-label': 'Open this profile in a new tab' }, icon('link'))),
-      el('p', { class: 'sub' }, 'Skidmons Collector Profile'), user.bio && el('p', {}, user.bio)),
+        el('a', { class: 'button icon-button', href: `/player/${user.id}`, target: '_blank', 'aria-label': 'Open this profile in a new tab' }, icon('link'))),
+      el('p', { class: 'sub' }, 'Skidmons Player Profile'), user.bio && el('p', {}, user.bio),
+        user.is_tracked && el('p', { class: 'meta' }, 'Added by another collector. Is this you? Join with this username to claim the page')),
       el('div', { class: 'row' }, adsButton(), el('button', { type: 'button', onclick: () => historyDialog(user.username, history) }, 'History'))),
 
     el('div', { class: 'profile' },
       el('section', { class: 'panel', 'aria-label': 'Collector card' },
         el('div', { class: 'showcase', tint: showcase?.color }, showcase
           ? [sprite(showcase), el('span', { class: 'serial' }, `#${showcase.serial}`), el('span', { class: 'showcase-name' }, showcase.name)]
-          : el('p', { class: 'sub' }, 'No Skidmons yet')),
+          : [showcaseImage(null), el('span', { class: 'showcase-name sub' }, 'No Skidmons yet')]),
         el('dl', { class: 'stats' },
           stat('Value', fmt(user.value)), stat('Rank', `#${fmt(user.rank)}`),
           stat('RAP', fmt(user.rap)), stat('Status', el('span', { class: `dot ${user.status.toLowerCase()}` }, user.status)),
-          stat('Collectibles', names(user.collectibles)),
-          el('div', {}, el('dt', {}, 'Previous names'), el('dd', { class: 'names' }, user.previous_names || 'None')))),
+          stat('Collectibles', fmt(user.collectibles)),
+          el('div', {}, el('dt', {}, 'Previous Names'), el('dd', { class: 'names' }, user.previous_names || 'None')))),
       historyPanel(history, user)),
     el('p', { class: 'meta' }, 'Value adds up the shop price of everything in the vault. RAP adds up each Skidmon\'s typical trade price, set by the Skidmons team'),
 
     el('section', { class: 'panel' }, el('dl', { class: 'facts' },
-      el('div', {}, el('dt', {}, 'Last seen online'), el('dd', {}, user.last_seen_at ? ago(user.last_seen_at) : 'Never')),
-      el('div', {}, el('dt', {}, 'Server region'), el('dd', {}, '-')),
-      el('div', {}, el('dt', {}, 'Trade ads created'), el('dd', {}, fmt(user.trade_ads_count))),
+      el('div', {}, el('dt', {}, 'Last Seen Online'), el('dd', {}, user.last_seen_at ? ago(user.last_seen_at) : 'Never')),
+      el('div', {}, el('dt', {}, 'Location/Server'), el('dd', {}, '-')),
+      el('div', {}, el('dt', {}, 'Trade Ads Created'), el('dd', {}, fmt(user.trade_ads_count))),
       el('div', { class: 'row' }, adsButton(), own
         ? el('button', { type: 'button', onclick: () => editProfile(user) }, 'Edit profile')
-        : el('button', { type: 'button', onclick: action(() => tradeDialog(user.id, user.username)) }, 'Send Trade')))),
+        : !user.is_tracked && el('button', { type: 'button', onclick: action(() => tradeDialog(user.id, user.username)) }, 'Send Trade')))),
+
+    rarest && el('section', { class: 'panel callout' }, sprite(rarest), el('div', {}, el('h2', {}, `${rarest.name} Owner`),
+      el('p', { class: 'sub' }, `This player currently owns the ${rarest.name}! Look for the ${rarest.name} icon in their collectibles below.`))),
 
     el('section', { class: 'panel stack' }, el('div', { class: 'spread' }, el('h2', {}, 'Badges'), el('button', { type: 'button', 'aria-label': 'See all badges and how to earn them', onclick: () => badgesDialog(user, all) }, 'Badges')),
       badges.length ? el('div', { class: 'badges', tabindex: 0, role: 'group', 'aria-label': 'Earned badges' }, badges.map((b) => badge(b))) : el('p', { class: 'sub' }, 'No badges earned yet')),
@@ -358,14 +442,15 @@ async function profilePage(id) {
 
 // --- routing ---
 
-const PAGES = { '/': rollPage, '/index': indexPage, '/leaderboard': leaderboardPage, '/trades': tradesPage, '/feed': feedPage };
+const PAGES = { '/': rollPage, '/search': lookupPage, '/players': lookupPage, '/trade-ads': tradeAdsPage, '/index': indexPage, '/leaderboard': leaderboardPage, '/trades': tradesPage, '/feed': feedPage };
 const closeDialogs = () => document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 let turn = 0;
 
 async function route() {
   const mine = ++turn; // a slow page must not replace the one opened after it
-  const profileId = /^\/users\/(\d+)$/.exec(location.pathname)?.[1];
-  document.querySelectorAll('.nav a').forEach((a) => (a.getAttribute('href') === location.pathname ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const profileId = /^\/(?:player|users)\/(\d+)$/.exec(location.pathname)?.[1];
+  const current = location.pathname === '/players' ? '/search' : location.pathname;
+  document.querySelectorAll('.nav a, .menu a').forEach((a) => (a.getAttribute('href') === current ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   view.setAttribute('aria-busy', 'true');
   let content;
   try {
@@ -396,7 +481,7 @@ document.addEventListener('click', (e) => {
   const link = e.target.closest('a[href^="/"]');
   if (!link || link.target || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
   const { pathname, search } = new URL(link.href);
-  if (!PAGES[pathname] && !pathname.startsWith('/users/')) return; // privacy, terms and admin are real pages
+  if (!PAGES[pathname] && !/^\/(player|users)\//.test(pathname)) return; // privacy, terms and admin are real pages
   e.preventDefault();
   go(pathname + search);
 });

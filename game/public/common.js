@@ -23,6 +23,7 @@ export function svg(href, className, label) {
 }
 export const icon = (name) => svg(`/sprites.svg#i-${name}`, 'icon');
 export const sprite = (s, size = '') => svg(s.image_url, `sprite ${size}`, s.name);
+export const showcaseImage = (url) => svg(url ?? '/sprites.svg#emblem', 'sprite'); // the grey emblem means an empty vault
 
 export const fmt = (n) => Number(n).toLocaleString('en-US');
 export const utc = (s) => new Date(`${s.replace(' ', 'T')}Z`); // SQLite stores UTC without a zone
@@ -91,6 +92,6 @@ export function form(fields, submitLabel, onSubmit) {
 
 export const verifiedMark = () => el('span', { class: 'row', title: 'Verified collector' }, svg('/sprites.svg#i-check', 'verified', 'Verified'));
 export const userLink = (id, username, isVerified, ...before) =>
-  el('a', { class: 'user', href: `/users/${id}` }, before, username, isVerified ? verifiedMark() : null);
+  el('a', { class: 'user', href: `/player/${id}` }, before, username, isVerified ? verifiedMark() : null);
 export const rarity = (name) => el('span', { class: `rarity ${name}` }, name);
 export const badge = (b, locked = false) => el('span', { class: `badge${locked ? ' locked' : ''}`, tint: b.color, title: b.requirement }, icon(b.icon), b.label);

@@ -1,9 +1,9 @@
 import { el, fmt, day } from './common.js';
 
 const SERIES = [
-  { key: 'value', label: 'Value', color: '#5aabff' },
+  { key: 'value', label: 'Value', color: '#60a5fa' },
   { key: 'rap', label: 'RAP', color: '#45c463' },
-  { key: 'collectibles', label: 'Collectibles', color: '#929cab', right: true }, // a count, so it gets its own axis
+  { key: 'collectibles', label: 'Collectibles', color: '#9aa3b2', right: true }, // a count, so it gets its own axis
 ];
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
@@ -54,7 +54,7 @@ export function historyChart(points) {
     g.scale(dpr, dpr);
     g.font = '12px Inter, sans-serif';
     const data = visible();
-    const box = { left: 44, right: width - (shown.has('collectibles') ? 36 : 8), top: 12, bottom: height - 28 };
+    const box = { left: 44, right: width - (shown.has('collectibles') ? 36 : 8), top: 28, bottom: height - 28 };
     const span = Math.max(1, range[1] - range[0]);
     const x = (t) => box.left + (t - range[0]) / span * (box.right - box.left);
 
@@ -74,11 +74,15 @@ export function historyChart(points) {
       g.textAlign = align;
       for (const mark of axis.marks) {
         const y = Math.round(axis.y(mark)) + 0.5;
-        if (align === 'right') { g.strokeStyle = '#2b313b'; g.beginPath(); g.moveTo(box.left, y); g.lineTo(box.right, y); g.stroke(); }
-        g.fillStyle = '#929cab';
+        if (align === 'right') { g.strokeStyle = '#353c48'; g.beginPath(); g.moveTo(box.left, y); g.lineTo(box.right, y); g.stroke(); }
+        g.fillStyle = '#9aa3b2';
         g.fillText(compact.format(mark), edge, y);
       }
     }
+
+    g.textAlign = 'left';
+    g.fillText(left ? 'Shards' : 'Skidmons', 0, 8);
+    if (left && right) { g.textAlign = 'right'; g.fillText('Skidmons', width, 8); }
 
     const steps = Math.max(1, Math.min(5, Math.floor((box.right - box.left) / 110)));
     const short = span < 2 * 864e5 ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' };
@@ -107,7 +111,7 @@ export function historyChart(points) {
     const at = Math.min(Math.max(hover, box.left), box.right);
     const t = range[0] + (at - box.left) / (box.right - box.left) * span;
     const p = data.findLast((d) => d.t <= t) ?? data[0];
-    g.strokeStyle = '#929cab';
+    g.strokeStyle = '#9aa3b2';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(at, box.top); g.lineTo(at, box.bottom); g.stroke();
     for (const s of on) {

@@ -20,14 +20,19 @@
     <div class="top-in">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a>
       <nav class="nav" aria-label="Main">
-        <a href="/">Roll</a>
+        <a href="/">Home</a>
+        <a href="/trades">Trading</a>
         <a href="/index">Index</a>
-        <a href="/leaderboard">Leaderboard</a>
-        <a href="/trades">Trades</a>
-        <a href="/feed">Feed</a>
+        <a href="/leaderboard">Players</a>
+        <a href="/search">Search</a>
+        <a href="/trade-ads">Trade Ads</a>
       </nav>
-      <div class="account" id="account"></div>
+      <div class="account">
+        <div class="row" id="account"></div>
+        <button type="button" class="quiet" popovertarget="menu"><span class="wide-text">More</span><span class="narrow-text">Menu</span></button>
+      </div>
     </div>
+    <nav class="menu" id="menu" popover aria-label="More"></nav>
   </header>
   <main id="view" tabindex="-1"><p class="empty">Loading</p></main>
   <footer class="foot">

@@ -30,6 +30,7 @@ restart and deploy.
 - Value, RAP and collectibles are always summed from the `inventory` table by `refreshStats()`. No request can set them.
 - Rank counts collectors with a higher value, with RAP as the tie-break.
 - Badges are not stored on players. They are worked out from `badge_config` on every profile view, so admin edits apply at once.
+- Add Player makes a tracked page: a `users` row with an empty `password_hash`. It cannot log in, is left off the leaderboard, and whoever registers that username takes it over.
 - `value` and `rap` prices per creature live in the `skidmons` table. After changing them, use Recalculate All Values & Ranks.
 
 ## Assets
