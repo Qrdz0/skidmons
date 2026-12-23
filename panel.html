@@ -6,32 +6,56 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.roskid.xyz; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
-  <title>Value Panel | skidmons</title>
+  <title>Value Team Panel | Skidmons</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/panel.css">
   <script type="module" src="/panel.js"></script>
 </head>
 <body>
-  <header><a href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a><span>Value Panel</span></header>
+  <header><a href="/"><img src="/favicon.svg" alt="" width="24" height="24">Skidmons</a><span id="who">Value Team Panel</span></header>
   <main>
-    <h1>Item values and tags</h1>
+    <h1 id="title">Value Team panel</h1>
     <form id="login" class="card">
       <h2>Unlock with your GitHub key</h2>
-      <p>Only someone who can edit the Skidmons repository can change items, so the panel uses a GitHub key instead of a password.</p>
-      <ol>
-        <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+values&amp;target_name=Qrdz0&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a></li>
-        <li>Under Repository access, pick Only select repositories, then <strong>skidmons</strong></li>
-        <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
-        <li>Generate it, then paste it here</li>
-      </ol>
+      <p>The owner picks who is on the Value Team. GitHub checks it, so there is no Skidmons password.</p>
+      <details>
+        <summary>I am on the Value Team</summary>
+        <ol>
+          <li>Accept the invite GitHub emailed you</li>
+          <li><a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=Skidmons%20Value%20Team" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a>. Leave <strong>public_repo</strong> ticked and nothing else</li>
+          <li>Generate it, then paste it here</li>
+        </ol>
+        <p class="note">This key can also edit your own public GitHub projects, so keep it private.</p>
+      </details>
+      <details>
+        <summary>I am the owner</summary>
+        <ol>
+          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+values&amp;target_name=Qrdz0&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a></li>
+          <li>Under Repository access, pick Only select repositories, then <strong>skidmons-team-values</strong> and <strong>skidmons</strong></li>
+          <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
+          <li>Generate it, then paste it here</li>
+        </ol>
+      </details>
       <label for="key">GitHub key</label>
       <input id="key" type="password" autocomplete="off" spellcheck="false" required>
       <p class="error" id="login-error" role="alert"></p>
       <button>Unlock</button>
       <p class="note">The key goes only to GitHub. It is never saved, so you paste it again next time. Do not share it with anyone.</p>
     </form>
+    <form id="team" class="card" hidden>
+      <h2>Value Team</h2>
+      <ol>
+        <li><a href="https://github.com/Qrdz0/skidmons-team-values/settings/access" target="_blank" rel="noopener noreferrer">Invite their GitHub account</a>. This is what lets them into the panel</li>
+        <li>Give their Roskid account the badge here. It shows on their Skidmons profile</li>
+      </ol>
+      <ul id="members"></ul>
+      <label for="member">Roskid username</label>
+      <div class="add"><input id="member" autocomplete="off" spellcheck="false" required><button>Give badge</button></div>
+      <p class="note" id="team-status" role="status"></p>
+      <p class="note">Removing a badge does not close the panel for them. Remove them on GitHub too.</p>
+    </form>
     <section id="editor" hidden>
-      <p class="note">Leave a value empty to use the item's RAP. Values count on profiles, the leaderboard, the catalog, the item table and the trade calculator. Rare and Projected show as tags in the same places, and projected items are listed on the Projected Items page.</p>
+      <p class="note">Leave a value empty to use the item's RAP. RAP comes from Roskid sales, so it cannot be changed here. Values count on profiles, the leaderboard, the catalog, the item table and the trade calculator. Rare and Projected show as tags in the same places.</p>
       <input id="search" type="search" placeholder="Search items" aria-label="Search items">
       <p id="count" class="note" role="status"></p>
       <ul id="items"></ul>

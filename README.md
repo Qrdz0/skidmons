@@ -8,15 +8,17 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 - `catalog.html` — all Roskid limiteds (from `items.json`); click a card for live stock/sales.
 - `players.html` — player search. `player.html?id=` — a player's profile.
 - `rolibadges.html` — every badge and how to earn it (list lives in `badges()` in `skid-pages.js`).
-- `panel.html` — owner panel for item values. Saving commits `values.json` with a GitHub key that has
-  Contents read and write on this repo, so GitHub decides who can change values. Rare and Projected go to `tags.json`.
+- `panel.html` — Value Team panel: item values, Rare and Projected. Saving commits to the separate
+  [skidmons-team-values](https://github.com/Qrdz0/skidmons-team-values) repository, so GitHub decides who gets in and the
+  team never has access to this one. The owner also gives out Value Team badges there (`team.json`, Roskid user ids).
 
 ## Data
 `values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.
 `tags.json` is `{ "item id": ["rare", "projected"] }`.
+Both files here are copies: `sync-values.mjs` pulls them in, and `skid-values.js` reads the live ones and falls back to these.
 Everything else (`items.json`, `players.json`, `names.json`, `history.json`, `verified.json`) is written by
-`node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily and after every
-values save.
+`node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily, and
+within half an hour of a values save.
 
 ## Local preview
 Any static server works, e.g. `npx serve`. `server.js` is an optional local dev server (also

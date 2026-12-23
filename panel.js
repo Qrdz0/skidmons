@@ -1,6 +1,9 @@
-// Owner value panel. GitHub is the login: saving commits values.json and tags.json, which needs write access to the repo.
+// Value Team panel. GitHub is the login: saving commits to skidmons-team-values, which only invited people can write to.
+// The owner also gets the badge list, which lives in the site's own repository so the team cannot change it.
 // The key lives only in this module's memory and is only ever sent to api.github.com.
-const REPO = 'https://api.github.com/repos/Qrdz0/skidmons/contents/';
+const OWNER = 'Qrdz0';
+const DATA = 'repos/Qrdz0/skidmons-team-values';
+const SITE = 'repos/Qrdz0/skidmons';
 const TAGS = { rare: 'Rare', projected: 'Projected' };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
@@ -20,31 +23,57 @@ export function applyEdits(values, edits) {
 
 let key = '';
 let items = [];
+let names = {}; // Roskid username -> { id, n }, owner only
 // edits: item id -> new content, null to remove the entry, or undefined for a value that is not a valid number
-const values = { path: 'values.json', saved: {}, edits: new Map() }; // { id: number }, missing = use RAP
-const tags = { path: 'tags.json', saved: {}, edits: new Map() };     // { id: ['rare', 'projected'] }
+const values = { path: `${DATA}/contents/values.json`, saved: {}, edits: new Map() }; // { id: number }, missing = use RAP
+const tags = { path: `${DATA}/contents/tags.json`, saved: {}, edits: new Map() };     // { id: ['rare', 'projected'] }
+const team = { path: `${SITE}/contents/team.json`, saved: [] };            // [Roskid user id]
 const changed = () => new Set([...values.edits.keys(), ...tags.edits.keys()]).size;
 
 async function github(path, options = {}) {
   let r;
   try {
-    r = await fetch(REPO + path + (options.method ? '' : '?ref=main'), { ...options, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${key}` } });
+    r = await fetch(`https://api.github.com/${path}`, { ...options, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${key}` } });
   } catch { throw new Error('Could not reach GitHub. Check your connection and try again'); }
   if (r.ok) return r.json();
   if (r.status === 401) throw new Error('GitHub did not accept that key. It may be expired or cut off');
-  if (r.status === 403 || r.status === 404) throw new Error('That key cannot edit Skidmons. It needs Contents set to Read and write on the skidmons repository');
+  if (r.status === 403 || r.status === 404) throw new Error(`That key cannot edit ${path.includes(`${SITE}/`) ? 'the badge list. It needs the skidmons repository too, with Contents set to Read and write' : 'item values. Check the steps for making a key'}`);
   if (r.status === 409) throw new Error('Someone saved at the same moment. Press Save again');
   throw new Error(`GitHub answered with an error (${r.status}). Try again in a minute`);
 }
-const load = async ({ path }) => { const file = await github(path); return { sha: file.sha, data: JSON.parse(atob(file.content.replace(/\s/g, ''))) }; };
+const load = async ({ path }) => { const file = await github(`${path}?ref=main`); return { sha: file.sha, data: JSON.parse(atob(file.content.replace(/\s/g, ''))) }; };
+async function write(store, change, message) {
+  const latest = await load(store);
+  const next = change(latest.data);
+  await github(store.path, { method: 'PUT', body: JSON.stringify({ branch: 'main', sha: latest.sha, message, content: btoa(`${JSON.stringify(next, null, 1)}\n`) }) });
+  store.saved = next;
+}
 async function push(store) {
   const count = store.edits.size;
   if (!count) return;
-  const latest = await load(store);
-  const next = applyEdits(latest.data, store.edits);
-  await github(store.path, { method: 'PUT', body: JSON.stringify({ branch: 'main', sha: latest.sha, message: `${store.path.replace('.json', '')}: update ${count} ${count === 1 ? 'item' : 'items'}`, content: btoa(`${JSON.stringify(next, null, 1)}\n`) }) });
-  store.saved = next;
+  await write(store, (data) => applyEdits(data, store.edits), `Update ${count} ${count === 1 ? 'item' : 'items'}`);
   store.edits.clear();
+}
+
+function showTeam(message = '') {
+  $('members').replaceChildren(...team.saved.map((id) => {
+    const li = document.createElement('li');
+    const name = Object.values(names).find((p) => p.id === id)?.n || `User ${id}`;
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Remove badge', ariaLabel: `Remove badge from ${name}` });
+    remove.addEventListener('click', () => saveTeam((ids) => ids.filter((x) => x !== id), `Removed the badge from ${name}`));
+    li.append(name, remove);
+    return li;
+  }));
+  $('team-status').textContent = message;
+}
+async function saveTeam(change, done) {
+  $('team').inert = true;
+  $('team-status').textContent = 'Saving';
+  try {
+    await write(team, change, 'team: update Value Team badges');
+    showTeam(`${done}. Profiles update in a few minutes`);
+    return true;
+  } catch (err) { $('team-status').textContent = err.message; } finally { $('team').inert = false; }
 }
 
 function row(item) {
@@ -107,7 +136,7 @@ async function save() {
     await push(values); // one after the other: each save is its own commit, and a failed one keeps its edits
     await push(tags);
     showItems();
-    showStatus('Saved. Items update in about a minute, ranks and totals in about five');
+    showStatus('Saved. Items update in about five minutes, ranks and totals within the hour');
   } catch (err) {
     showStatus();
     $('status').textContent = err.message;
@@ -122,7 +151,19 @@ if (globalThis.document) {
     $('login-error').textContent = '';
     key = $('key').value.trim();
     try {
-      const [valueFile, tagFile, list] = await Promise.all([load(values), load(tags), fetch('/items.json', { cache: 'no-cache' }).then((r) => r.json())]);
+      const [me, repo] = await Promise.all([github('user'), github(DATA)]);
+      if (!repo.permissions?.push) throw new Error(`${me.login} is not on the Value Team. Ask the owner for an invite, and accept it on GitHub`);
+      const local = (file) => fetch(file, { cache: 'no-cache' }).then((r) => r.json());
+      const [valueFile, tagFile, list] = await Promise.all([load(values), load(tags), local('/items.json')]);
+      if (me.login === OWNER) {
+        const [teamFile, players] = await Promise.all([load(team), local('/names.json')]);
+        team.saved = teamFile.data;
+        names = players;
+        $('team').hidden = false;
+        $('title').textContent = 'Owner panel';
+        showTeam();
+      }
+      $('who').textContent = me.login;
       values.saved = valueFile.data;
       tags.saved = tagFile.data;
       items = list;
@@ -136,6 +177,12 @@ if (globalThis.document) {
       key = '';
       $('login-error').textContent = err.message;
     } finally { button.disabled = false; }
+  });
+  $('team').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const player = names[$('member').value.trim().toLowerCase()];
+    if (!player?.id) { $('team-status').textContent = 'No Roskid player has that username. New accounts appear after the daily update'; return; }
+    if (await saveTeam((ids) => [...new Set([...ids, player.id])], `${player.n} has the badge`)) $('member').value = '';
   });
   $('search').addEventListener('input', showItems);
   $('undo').addEventListener('click', () => { values.edits.clear(); tags.edits.clear(); showItems(); showStatus(); });

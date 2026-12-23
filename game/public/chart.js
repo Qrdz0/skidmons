@@ -1,7 +1,7 @@
 import { el, fmt, day } from './common.js';
 
 const SERIES = [
-  { key: 'value', label: 'Value', color: '#60a5fa' },
+  { key: 'value', label: 'Value', color: '#e05658' },
   { key: 'rap', label: 'RAP', color: '#45c463' },
   { key: 'collectibles', label: 'Collectibles', color: '#9aa3b2', right: true }, // a count, so it gets its own axis
 ];

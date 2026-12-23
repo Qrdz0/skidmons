@@ -1,6 +1,6 @@
 // Rebuilds the site's data files from Roskid: items.json (every limited found in a public inventory),
 // players.json (leaderboard), names.json (search and profile details), history.json and verified.json.
-// Item values come from values.json, which only the owner panel (/panel) writes. The user endpoints send
+// Item values come from values.json, a copy of the one the panel (/panel) saves in skidmons-team-values. The user endpoints send
 // no CORS header, so the browser reads these files instead.
 // No deps (Node 18+ global fetch). Run: node build-players.mjs
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -43,9 +43,12 @@ async function api(path, body) {
   return null;
 }
 
-// { assetId: value } set by the owner. Hand edits are possible, so reject anything that would break totals.
-const VALUES = JSON.parse(readFileSync('values.json', 'utf8'));
-for (const [id, v] of Object.entries(VALUES)) assert.ok(/^\d+$/.test(id) && Number.isSafeInteger(v) && v >= 0, `values.json: bad value for item ${id}`);
+// { assetId: value } set by the Value Team. The site drops malformed entries, so the totals must drop the same ones.
+await import('./skid-values.js');
+const { cleanValues, cleanTags } = globalThis.skidValues;
+assert.deepStrictEqual(cleanValues({ 1: 5, 2: -1, 3: '9', 4: 1.5, x: 7, 6: 0 }), { 1: 5, 6: 0 });
+assert.deepStrictEqual([cleanTags({ 1: ['rare'], 2: 5, 3: null }), cleanValues(null)], [{ 1: ['rare'] }, {}]);
+const VALUES = cleanValues(JSON.parse(readFileSync('values.json', 'utf8')));
 const valueOf = (item) => VALUES[item.assetId] ?? (Number(item.recentAveragePrice) || 0);
 
 // pure: keep players worth something, not banned, sort by value then RAP.

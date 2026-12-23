@@ -77,14 +77,15 @@
       .map(function (k) { return names[k]; }).filter(function (p) { return seen[p.id] ? false : (seen[p.id] = true); });
   }
   var OWNER_ID = 11; // "money", who runs Skidmons
-  // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner }. Pure.
+  // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner, team }. Pure.
   function badges(s) {
     var top = s.rank ? s.rank / s.total * 100 : Infinity, out = [];
     function add(label, kind, color, need, on) { out.push({ label: label, kind: kind, color: color, need: need, on: !!on }); }
     if (s.owner) add('Owner', 'Skidmons', '#d9383a', 'Run Skidmons', true); // given, not earned, so nobody else sees it as locked
-    add('\u2713', 'Verified', '#3b82f6', 'Be verified on Roskid', s.verified);
+    if (s.team) add('Value Team', 'Skidmons', '#d9383a', 'Be picked by the owner to set item values', true);
+    add('\u2713', 'Verified', '#e54c4e', 'Be verified on Roskid', s.verified);
     [[1, '#e2b33c'], [10, '#c3cad6']].forEach(function (b) { add('#' + b[0], 'Rank', b[1], b[0] === 1 ? 'Be the #1 player by value' : 'Be in the top ' + b[0] + ' players by value', s.rank && s.rank <= b[0]); });
-    [[10, '#3b82f6'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
+    [[10, '#e54c4e'], [25, '#7f8a9b']].forEach(function (b) { add(b[0] + '%', 'Top', b[1], 'Be in the top ' + b[0] + '% of ranked players', top <= b[0]); });
     [[100, '100+'], [500, '500+'], [1000, '1K+'], [2500, '2.5K+'], [5000, '5K+']].forEach(function (b) { add(b[1], 'RAP', '#45c463', 'Reach R$ ' + fmt(b[0]) + ' total RAP', s.rap >= b[0]); });
     [10, 25, 50, 100].forEach(function (n) { add(n + '+', 'Items', '#b87a45', 'Own ' + n + ' collectibles', s.count >= n); });
     if (s.rarest) add('Owner', 'Rarest', '#f07178', 'Own the ' + s.rarest + ', the most valuable item right now', s.ownsRarest);
@@ -127,6 +128,7 @@
     var bs = badges({ rank: 1, total: 47, rap: 1000, count: 10 }).filter(function (b) { return b.on; }).map(function (b) { return b.label; }).join();
     console.assert(bs === '#1,#10,10%,25%,100+,500+,1K+,10+', 'badges thresholds');
     console.assert(badges({ owner: true })[0].kind === 'Skidmons' && !badges({}).some(function (b) { return b.kind === 'Skidmons'; }), 'owner badge only for the owner');
+    console.assert(badges({ team: true })[0].label === 'Value Team', 'team badge');
     console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
@@ -232,13 +234,13 @@
       '.lb-c{background:#1e2024;border:1px solid #34383d;border-radius:6px;overflow:hidden;display:block;text-decoration:none;color:inherit;transition:border-color .12s}' +
       '.lb-c:hover{border-color:#d9383a}' +
       '.lb-h{padding:8px 11px;font-weight:700;font-size:15px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}' +
-      '.lb-h .vb{flex:none;width:15px;height:15px;border-radius:50%;background:#3ba3ff;color:#fff;font-size:10px;line-height:15px;text-align:center}' +
+      '.lb-h .vb{flex:none;width:15px;height:15px;border-radius:50%;background:#e75456;color:#fff;font-size:10px;line-height:15px;text-align:center}' +
       '.lb-av{background:#26292e;height:168px;display:flex;align-items:center;justify-content:center}' +
       '.lb-av img{width:150px;height:150px;object-fit:contain}' +
       '.lb-s{padding:4px 11px 9px}' +
       '.lb-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;font-size:13px}' +
       '.lb-row span{color:#9aa0a6}.lb-row b{font-weight:700}' +
-      '.lb-row b.v{color:#4bb3d6}.lb-row b.r{color:#62c462}' +
+      '.lb-row b.v{color:#d64b4d}.lb-row b.r{color:#62c462}' +
       '.lb-pg{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 18px}' +
       '.lb-pg button{min-width:30px;height:30px;padding:0 7px;background:#1e2024;border:1px solid #34383d;color:#e8eaed;border-radius:4px;font-size:13px;cursor:pointer}' +
       '.lb-pg button:hover:not(:disabled){border-color:#d9383a}' +
@@ -269,15 +271,15 @@
       '#skid-main .pl-status{text-align:center;margin:0 0 16px;font-size:14px}' +
       '.pl-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(min-width:600px){.pl-g{grid-template-columns:repeat(auto-fill,208px);justify-content:center}}' +
       '#skid-main a.pl-c,.pl-p{background:#252a33;border:1px solid #353c48;border-radius:4px;color:#e6e9ef}' +
-      '#skid-main a.pl-c{display:block;min-width:0;text-decoration:none}#skid-main a.pl-c:hover{border-color:#3b82f6}' +
+      '#skid-main a.pl-c{display:block;min-width:0;text-decoration:none}#skid-main a.pl-c:hover{border-color:#e54c4e}' +
       '.pl-n{display:flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;font-weight:600}.pl-n span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.pl-vb{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:#2563eb;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
+      '.pl-vb{flex:none;display:inline-block;width:16px;height:16px;border-radius:50%;background:#e12f32;color:#fff;font-size:11px;line-height:16px;text-align:center}' +
       '.pl-box{background:#2a2e37;border-top:1px solid #353c48;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}.pl-box img{width:80%;height:80%;object-fit:contain}' +
       '.pl-box img.pl-none{width:40%;height:40%;opacity:.35;filter:grayscale(1)}' +
       '.pl-miss{text-align:center;margin-top:28px}.pl-miss p{color:#9aa3b2;font-size:14px;margin:0 0 8px}' +
-      '#skid-main .pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}#skid-main .pl-btn:hover{background:#1d4ed8}' +
+      '#skid-main .pl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:6px;background:#e12f32;color:#fff;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}#skid-main .pl-btn:hover{background:#d61f22}' +
       '#skid-main .pl-btn.dark{background:#303642;border-radius:22px;padding:0 24px}#skid-main .pl-btn.dark:hover{background:#3b4250}' +
-      '#skid-main :is(.pl-btn,.pl-x,.pl-in,a.pl-c,.pl-ranges button,.legend button):focus-visible{outline:2px solid #3b82f6;outline-offset:2px}' +
+      '#skid-main :is(.pl-btn,.pl-x,.pl-in,a.pl-c,.pl-ranges button,.legend button):focus-visible{outline:2px solid #e54c4e;outline-offset:2px}' +
       '.pl-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}#skid-main .pl-top h1{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}#skid-main .pl-top .sub{margin:0}.pl-acts{display:flex;flex-wrap:wrap;gap:8px}' +
       '.pl-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}@media(min-width:900px){.pl-cols{grid-template-columns:340px minmax(0,1fr)}}' +
       '.pl-p{padding:16px;margin-bottom:16px}.pl-cols .pl-p{margin-bottom:0}.pl-cols{margin-bottom:16px}.pl-p h2{font-size:18px;margin:0;color:#fff}' +
@@ -291,13 +293,13 @@
       '.pl-p .tip{position:absolute;top:0;left:0;padding:8px 12px;border:1px solid #353c48;border-radius:4px;background:#303642;font-size:13px;pointer-events:none;white-space:nowrap}.pl-p .tip[hidden]{display:none}' +
       '.pl-p .legend{display:flex;flex-wrap:wrap;justify-content:center}.pl-p .legend button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:0;background:none;color:#e6e9ef;font-size:14px;cursor:pointer}.pl-p .legend button::before{content:"";width:16px;height:2px;background:var(--c)}.pl-p .legend button[aria-pressed=false]{color:#9aa3b2;text-decoration:line-through}' +
       '.pl-empty{display:grid;place-content:center;min-height:260px;text-align:center;color:#9aa3b2}' +
-      '.pl-own{display:flex;align-items:center;gap:16px;border-color:#3b82f6}.pl-own img{width:64px;height:64px;object-fit:contain;flex:none}.pl-own p{margin:4px 0 0;color:#b8c0cc;font-size:14px}' +
+      '.pl-own{display:flex;align-items:center;gap:16px;border-color:#e54c4e}.pl-own img{width:64px;height:64px;object-fit:contain;flex:none}.pl-own p{margin:4px 0 0;color:#b8c0cc;font-size:14px}' +
       '.pl-bs{display:flex;gap:12px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:thin}' +
-      '.pl-b{flex:none;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}' +
-      '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#3b82f6}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463;margin:0}.pl-i .v{color:#60a5fa;font-weight:700;margin-top:3px}.pl-i small{color:#9aa3b2;font-size:12px}' +
+      '.pl-b{padding:0 6px;flex:none;width:80px;height:80px;border-radius:50%;border:2px solid var(--c);display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;line-height:1.2;color:#e6e9ef}.pl-b small{display:block;font-size:11px;font-weight:400;color:#9aa3b2}.pl-b.off{opacity:.5;border-style:dashed}' +
+      '#skid-main a.skid-c.pl-i{color:#e6e9ef;background:#252a33;border-color:#353c48}#skid-main a.skid-c.pl-i:hover{border-color:#e54c4e}.pl-i .thumb{background:#2a2e37}#skid-main .pl-i .p{color:#45c463;margin:0}.pl-i .v{color:#eb7072;font-weight:700;margin-top:3px}.pl-i small{color:#9aa3b2;font-size:12px}' +
       '.bd-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}.bd-g .pl-p{margin:0}.bd-l{list-style:none;margin:0;padding:0}.bd-l li{display:flex;align-items:center;gap:14px;padding:10px 0;border-top:1px solid #353c48;font-size:14px}' +
       '.pl-d{width:min(560px,calc(100vw - 32px));max-height:85vh;padding:20px;border:1px solid #353c48;border-radius:8px;background:#252a33;color:#e6e9ef;overflow:auto}.pl-d::backdrop{background:rgba(10,12,15,.7)}.pl-d h2{font-size:20px;margin:0 0 12px}.pl-d h3{font-size:15px;margin:16px 0 4px}' +
-      '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{width:64px;height:64px;font-size:12px}' +
+      '.pl-d ul{list-style:none;margin:0;padding:0}.pl-d li{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #353c48;font-size:14px}.pl-d li .pl-b{padding:0 6px;width:64px;height:64px;font-size:12px}' +
       '.pl-d .pl-dh{display:flex;justify-content:space-between;align-items:start}.pl-d .pl-dh .pl-x{position:static;border-radius:4px;flex:none}.pl-d input{width:100%;height:44px;padding:0 12px;border:1px solid #353c48;border-radius:6px;background:#1b1f26;color:#e6e9ef;font-size:16px;margin:8px 0 12px}.pl-d .err{color:#f07178;min-height:20px;margin:0 0 8px;font-size:14px}' +
       // verify page
       '.vf-card{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:20px;margin-top:4px;max-width:620px}' +
@@ -453,7 +455,7 @@
 
     // Same list the profiles use, so this page can't drift from what players actually earn.
     var BADGE_HELP = {
-      Skidmons: ['Skidmons Owner', 'For the person who runs Skidmons. This one is given, not earned.'],
+      Skidmons: ['Skidmons team', 'For the people who run Skidmons and set its item values. These are given, not earned.'],
       Verified: ['Verified', 'Get the blue check on your Roskid account. Roskid decides who gets one.'],
       Rank: ['Rank', 'Climb the leaderboard. Your rank comes from the total value of everything you own, so trade up or collect more valuable items.'],
       Top: ['Top players', 'Same climb as Rank, measured against everyone on the leaderboard.'],
@@ -464,7 +466,7 @@
     function renderBadges() {
       loading('Skidmons Badges');
       get('/items.json').catch(function () { return []; }).then(function (items) {
-        var top = priced(items)[0], all = badges({ rarest: top && top.name, owner: true }), groups = {};
+        var top = priced(items)[0], all = badges({ rarest: top && top.name, owner: true, team: true }), groups = {};
         all.forEach(function (b) { (groups[b.kind] = groups[b.kind] || []).push(b); });
         main.innerHTML = header('Skidmons Badges', all.length + ' badges. They show up on your profile on their own once you qualify, and your Roskid inventory has to be public.') +
           '<p style="margin:0 0 20px"><a class="pl-btn" href="/players">Find your profile</a></p>' +
@@ -491,7 +493,8 @@
       Promise.all([
         allCollectibles(id).catch(function (e) { return e; }), get('/names.json').catch(quiet({})), get('/players.json').catch(quiet([])), get('/history.json').catch(quiet({})),
         get('/items.json').catch(quiet([])),
-        get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({}))
+        get(API + '/v1/users/avatar-headshot?userIds=' + id + '&size=150x150&format=Png&isCircular=false').catch(quiet({})),
+        get('/team.json').catch(quiet([])) // Value Team badges, given in /panel
       ]).then(function (r) {
         var failed = r[0] instanceof Error, hidden = failed && !!(r[5].data || []).length; // a private inventory answers 403 without CORS headers, so it looks like an outage. The avatar loading proves Roskid is up
         var coll = failed ? [] : r[0], names = r[1], ranked = r[2];
@@ -511,7 +514,7 @@
         var face = baked.avatar || (((r[5].data || [])[0]) || {}).imageUrl;
         var seen = who.seen ? new Date(who.seen + 'T00:00:00Z') : null;
         var utcDay = function (d) { return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }); };
-        var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, owner: Number(id) === OWNER_ID, rarest: rarest && rarest.name, ownsRarest: owns });
+        var all = badges({ rank: rank, total: others.length + 1, rap: rap, count: coll.length, verified: verified, owner: Number(id) === OWNER_ID, team: r[6].indexOf(Number(id)) >= 0, rarest: rarest && rarest.name, ownsRarest: owns });
         var rows = (r[3][id] || []).slice();
 
         // group copies: one card per item, with its serials
@@ -787,8 +790,8 @@
     };
 
     // Values first, so nothing flashes RAP and then changes. no-cache = always ask if a newer file exists.
-    Promise.all(['/values.json', '/tags.json'].map(function (f) { return fetch(f, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); })).then(function (v) {
-      VALUES = v[0] || {}; TAGS = v[1] || {};
+    skidValues().then(function (v) {
+      VALUES = v[0]; TAGS = v[1];
       var mItem = location.pathname.match(/\/(?:item|bundle)\/(\d+)/i); // baked deep-links served via 404.html
       var k = pathKey(location.pathname);
       var mPlayer = location.pathname.match(/\/player\/(\d+)\/?$/i);

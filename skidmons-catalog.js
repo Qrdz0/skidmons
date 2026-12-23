@@ -128,8 +128,8 @@
     function load() {
       box.value = new URLSearchParams(location.search).get('q') || '';
       res.innerHTML = '<div class="skid-muted">Loading Roskid limiteds\u2026</div>';
-      Promise.all(['/values.json', '/tags.json'].map(function (f) { return fetch(f, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }); }))
-        .then(function (v) { VALUES = v[0] || {}; TAGS = v[1] || {}; return get('/items.json'); }) // instant first paint from the snapshot
+      skidValues()
+        .then(function (v) { VALUES = v[0]; TAGS = v[1]; return get('/items.json'); }) // instant first paint from the snapshot
         .then(function (items) { ALL = priced(items); apply(); })
         .catch(function () {})
         .then(function () { refresh(); setInterval(refresh, REFRESH_MS); }); // live data + keep refreshing
