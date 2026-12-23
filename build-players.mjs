@@ -1,5 +1,5 @@
 // Rebuilds the site's data files from Roskid: items.json (every limited found in a public inventory),
-// players.json (leaderboard), names.json (search and profile details), history.json and verified.json.
+// players.json (leaderboard), groups.json (biggest groups), names.json (search and profile details), history.json and verified.json.
 // Item values come from values.json, a copy of the one the panel (/panel) saves in skidmons-team-values. The user endpoints send
 // no CORS header, so the browser reads these files instead.
 // No deps (Node 18+ global fetch). Run: node build-players.mjs
@@ -102,6 +102,7 @@ for (let i = 0; i < known.length; i += CHUNK) {
     const old = ((await api(`/apisite/users/v1/users/${u.id}/username-history?limit=50`))?.data || []).map((x) => String(x.name || '').trim());
     u.previous = [...new Set(old)].filter((n) => n && n !== u.username);
     u.items = await inventory(u.id);
+    u.groups = (await api(`/v2/users/${u.id}/groups/roles`))?.data || [];
     u.value = u.items ? u.items.reduce((sum, i) => sum + valueOf(i), 0) : u.rap;
   }));
 }
@@ -138,10 +139,27 @@ writeFileSync('verified.json', JSON.stringify(verified));
 
 const ranked = rank(users);
 
+// groups.json: the 10 biggest groups. Roskid's group list needs a login, so they are found through their members.
+// 1200769 is Roskid's built-in staff group: it always claims 100 members, whoever is in it.
+function biggestGroups(users) {
+  const found = new Map();
+  for (const u of users) for (const { group, role } of u.groups || []) {
+    if (group.id === 1200769) continue;
+    const g = found.get(group.id) || { id: group.id, name: group.name, members: group.memberCount };
+    if (role.rank === 255) g.owner = { id: u.id, name: u.name };
+    found.set(group.id, g);
+  }
+  return [...found.values()].sort((a, b) => b.members - a.members || a.id - b.id).slice(0, 10);
+}
+const inGroup = (id, memberCount, rank) => ({ group: { id, name: 'g' + id, memberCount }, role: { rank } });
+assert.deepStrictEqual(biggestGroups([{ id: 1, name: 'a', groups: [inGroup(7, 2, 1), inGroup(1200769, 100, 1)] }, { id: 2, name: 'b', groups: [inGroup(7, 2, 255), inGroup(8, 5, 1)] }, { id: 3 }]),
+  [{ id: 8, name: 'g8', members: 5 }, { id: 7, name: 'g7', members: 2, owner: { id: 2, name: 'b' } }]);
+const groups = biggestGroups(known);
+
 // full-body avatar thumbnails: the endpoint sends no CORS header (unreachable from the
 // browser), but the PNG it points to loads fine in an <img>, so we bake the URL per player.
 const avatars = {};
-const rIds = ranked.map((u) => u.id);
+const rIds = [...new Set([...ranked.map((u) => u.id), ...groups.flatMap((g) => g.owner ? [g.owner.id] : [])])];
 for (let i = 0; i < rIds.length; i += 100) {
   const found = await api(`/apisite/thumbnails/v1/users/avatar?userIds=${rIds.slice(i, i + 100).join(',')}&size=150x150&format=Png&isCircular=false`);
   for (const a of found?.data || []) if (a.imageUrl) avatars[a.targetId] = a.imageUrl; // a missing one stays blank on the card
@@ -149,6 +167,8 @@ for (let i = 0; i < rIds.length; i += 100) {
 
 const players = ranked.map(({ id, name, value, rap, verified }) => ({ id, name, value, rap, verified, avatar: avatars[id] || '' }));
 writeFileSync('players.json', JSON.stringify(players));
+for (const g of groups) if (g.owner) g.owner.avatar = avatars[g.owner.id] || '';
+if (groups.length) writeFileSync('groups.json', JSON.stringify(groups)); // none found means the endpoint is down: keep yesterday's
 // history.json: one [day, rap, collectibles, value] row per ranked player per day, for the profile graph.
 // Rows from before values existed have no value; the graph uses their RAP.
 // shortcut: one file for everyone, grows ~0.5 MB a year at 50 players. Split per player when it gets slow.
@@ -161,5 +181,6 @@ const today = new Date().toISOString().slice(0, 10);
 for (const u of ranked) history[u.id] = addDay(history[u.id] || [], [today, u.rap, u.items ? u.items.length : null, u.value]);
 writeFileSync('history.json', JSON.stringify(history));
 console.log(`items.json: ${items.size} items, ${Object.keys(VALUES).length} with a set value`);
+console.log(`groups.json: ${groups.map((g) => `${g.name} ${g.members}`).join(', ')}`);
 console.log(`history.json: ${Object.keys(history).length} players`);
 console.log(`players.json: ${players.length} ranked, ${Object.keys(avatars).length} avatars; names.json: ${Object.keys(names).length} name->id; verified.json: ${verified.length} verified (scanned 1..${SCAN}); top: ${players.slice(0, 5).map((p) => p.name + ' ' + p.value).join(', ')}`);

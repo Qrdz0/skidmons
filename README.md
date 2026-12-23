@@ -17,7 +17,7 @@ calls the Roskid API (`https://www.roskid.xyz`) directly, which allows CORS, so 
 `values.json` is `{ "item id": value }`. An item that is not in it is worth its RAP.
 `tags.json` is `{ "item id": ["rare", "projected"] }`.
 Both files here are copies: `sync-values.mjs` pulls them in from the password server, and `skid-values.js` reads the live ones and falls back to these.
-Everything else (`items.json`, `players.json`, `names.json`, `history.json`, `verified.json`) is written by
+Everything else (`items.json`, `players.json`, `groups.json`, `names.json`, `history.json`, `verified.json`) is written by
 `node build-players.mjs` (Node 18+). The **Refresh site data** GitHub Action runs it daily, and
 within half an hour of a values save.
 
