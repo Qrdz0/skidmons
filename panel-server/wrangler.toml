@@ -1,0 +1,10 @@
+name = "skidmons-panel"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "skidmons-panel"
+database_id = "da62fca0-ca87-4f3b-b4bd-9a008f375fa1"

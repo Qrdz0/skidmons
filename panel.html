@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.roskid.xyz; connect-src 'self' https://api.github.com; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.roskid.xyz; connect-src 'self' https://skidmons-panel.skidmons.workers.dev; form-action 'none'; base-uri 'none'">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
   <title>Value Team Panel | Skidmons</title>
@@ -22,16 +22,6 @@
       <p class="error" id="login-error" role="alert"></p>
       <button>Unlock</button>
       <p class="note">The owner gives out passwords. Do not share yours.</p>
-      <details>
-        <summary>I am the owner</summary>
-        <p>You unlock with a GitHub key, then make passwords for everyone else. You only set this up once.</p>
-        <ol>
-          <li><a href="https://github.com/settings/personal-access-tokens/new?name=Skidmons+passwords&amp;target_name=Qrdz0&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener noreferrer">Create a key on GitHub</a>. All passwords stop working when it expires</li>
-          <li>Under Repository access, pick Only select repositories, then only <strong>skidmons-team-values</strong></li>
-          <li>Under Permissions, set <strong>Contents</strong> to Read and write</li>
-          <li>Generate it, then paste it in the password box</li>
-        </ol>
-      </details>
     </form>
     <form id="passwords" class="card" hidden>
       <h2>Passwords</h2>
@@ -41,7 +31,7 @@
       <div class="add"><input id="person" autocomplete="off" spellcheck="false" maxlength="20" required><button>Make password</button></div>
       <p class="note" id="passwords-status" role="status"></p>
       <div id="made" hidden><code id="password"></code><button type="button" id="copy" class="quiet">Copy</button></div>
-      <p class="note">Names are public. Removing a password stops it here. If you no longer trust someone, also <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">delete the key on GitHub</a>, then make a new key and new passwords.</p>
+      <p class="note">Removing a password locks that person out straight away.</p>
     </form>
     <form id="team" class="card" hidden>
       <h2>Value Team badges</h2>
