@@ -27,7 +27,7 @@ const plain = (text) => text.replace(/[\\*_~`|[\]<>]/g, '\\$&'); // so names and
 const show = (value) => value === null ? '—' : value.toLocaleString('en-US');
 // One card per changed value: [{ n, id, old, value }]. True when Discord took them all.
 // shortcut: no retry when Discord says slow down, add one if saves ever pass about 50 values at once
-async function announce(webhook, changes, note) {
+async function announce(webhook, role, changes, note) {
   const signal = AbortSignal.timeout(10_000);
   const items = await fetch(`${SITE}items.json`, { signal }).then((r) => r.json()).catch(() => []);
   const embeds = changes.map(({ n, id, old, value }) => {
@@ -43,7 +43,7 @@ async function announce(webhook, changes, note) {
   try {
     for (let i = 0; i < embeds.length; i += 10) { // Discord takes 10 cards a message
       const r = await fetch(webhook, { method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowed_mentions: { parse: [] }, embeds: embeds.slice(i, i + 10) }) });
+        body: JSON.stringify({ ...(role && i === 0 && { content: `<@&${role}>` }), allowed_mentions: { roles: role ? [role] : [] }, embeds: embeds.slice(i, i + 10) }) });
       if (!r.ok) throw new Error(`status ${r.status}`);
     }
     return true;
@@ -56,7 +56,7 @@ const actions = {
     return { name: me.name, owner: !!me.owner, values, tags, ...(me.owner && { people: await people(db), team: await read.team(db) }) };
   },
   // { values: { id: number, or null to use RAP }, tags: { id: ['rare', 'projected'] }, note: 'why' }, changed items only
-  async save({ db, body, me, webhook }) {
+  async save({ db, body, me, webhook, role }) {
     const { values = {}, tags = {}, note = '' } = body;
     if (!isObject(values) || !isObject(tags) || typeof note !== 'string') throw new Refused(400, 'That save was not readable');
     if (note.length > 300) throw new Refused(400, 'Keep the note under 300 characters');
@@ -81,7 +81,7 @@ const actions = {
       const done = await db.batch([...changes, ...log]);
       changed.forEach((c, i) => { c.n = done[changes.length + i].results[0].n; });
     }
-    const discord = webhook && changed.length ? await announce(webhook, changed, note.trim()) : undefined;
+    const discord = webhook && changed.length ? await announce(webhook, role, changed, note.trim()) : undefined;
     return { values: await read.values(db), tags: await read.tags(db), discord };
   },
   async password({ db, body, me }) {
@@ -107,7 +107,7 @@ const actions = {
 function owner(me) { if (!me.owner) throw new Refused(403, 'Only the owner can do that'); }
 
 export default {
-  async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook }) {
+  async fetch(request, { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role }) {
     try {
       const path = new URL(request.url).pathname.slice(1);
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -122,7 +122,7 @@ export default {
       let body;
       try { body = JSON.parse(text || '{}'); } catch { /* refused below */ }
       if (!isObject(body)) throw new Refused(400, 'That request was not readable');
-      return reply(await actions[path]({ db, body, me, webhook }));
+      return reply(await actions[path]({ db, body, me, webhook, role }));
     } catch (err) {
       if (err instanceof Refused) return reply({ error: err.message }, err.status);
       console.error(err);

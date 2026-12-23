@@ -1,5 +1,5 @@
 // Checks a local copy of the password server, never the live one. In this folder:
-//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev --var DISCORD_WEBHOOK:http://127.0.0.1:8799/
+//   npx wrangler d1 execute skidmons-panel --local --file schema.sql && node make-owner.mjs owner.txt --local && npx wrangler dev --var DISCORD_WEBHOOK:http://127.0.0.1:8799/ --var DISCORD_ROLE:123
 //   node server.test.mjs owner.txt
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -39,7 +39,7 @@ assert.deepStrictEqual([open.data[900001], open.cors], [1500, '*']);
 
 // each changed value makes one card with its note, and nothing else does
 assert.strictEqual(saved.discord, true);
-assert.deepStrictEqual([posts.length, posts[0].embeds.length, posts[0].allowed_mentions], [1, 2, { parse: [] }]);
+assert.deepStrictEqual([posts.length, posts[0].embeds.length, posts[0].content, posts[0].allowed_mentions], [1, 2, '<@&123>', { roles: ['123'] }]);
 assert.match(posts[0].embeds[0].description, /^\*\*\[Item 900001\]\(https:\/\/skidmons\.xyz\/item\?id=900001\)\*\* value has been added!\n\n\*\*Value\*\*\n• — → 1,500\n\*\*Note\*\*\n• —$/);
 assert.strictEqual((await ask(ana, 'save', { values: { 900001: 1500 }, tags: { 900001: ['rare'] }, note: 'same value' })).data.discord, undefined);
 assert.strictEqual(posts.length, 1);
@@ -52,7 +52,7 @@ const down = (await ask(ana, 'save', { values: { 900001: 1500 } })).data;
 assert.deepStrictEqual([down.discord, down.values[900001]], [false, 1500]);
 discordStatus = 204;
 await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [910001 + i, 5])) });
-assert.deepStrictEqual(posts.slice(-2).map((p) => p.embeds.length), [10, 2]);
+assert.deepStrictEqual(posts.slice(-2).map((p) => [p.embeds.length, p.content]), [[10, '<@&123>'], [2, undefined]]); // one ping a save
 await ask(ana, 'save', { values: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [910001 + i, null])) });
 assert.match(posts.at(-1).embeds[0].description, /has been removed![^]*5 → —/);
 const sent = posts.length;
