@@ -79,6 +79,11 @@
   var TC_MAX = 20; // most slots a side in the trade calculator
   // What a trade gains: { by, pct }, pct null when nothing was given. Pure.
   function tradeGain(give, get) { return { by: get - give, pct: give ? Math.round(Math.abs(get - give) / give * 100) : null }; }
+  // 'just now', '5 min ago', '3 hr ago', '2 days ago'. Pure.
+  function ago(then, now) {
+    var min = Math.floor((now - then) / 60000), n = min < 60 ? min : min < 1440 ? Math.floor(min / 60) : Math.floor(min / 1440);
+    return min < 1 ? 'just now' : n + (min < 60 ? ' min' : min < 1440 ? ' hr' : n === 1 ? ' day' : ' days') + ' ago';
+  }
   var OWNER_ID = 11; // "money", who runs Skidmons
   // Player badges from live numbers. s: { rank, total, rap, count, rarest, verified, owner, team }. Pure.
   function badges(s) {
@@ -135,6 +140,7 @@
     console.assert(badges({ rarest: 'Epic Egg', owner: true, team: true }).every(function (b) { return b.icon; }) && badges({ rarest: 'X' }).pop().icon === '', 'badge icons');
     console.assert(!badges({ rank: null, total: 1, rap: 0, count: 0 }).some(function (b) { return b.on; }), 'badges none');
     console.assert(JSON.stringify([tradeGain(200, 150), tradeGain(0, 5), tradeGain(7, 7)]) === '[{"by":-50,"pct":25},{"by":5,"pct":null},{"by":0,"pct":0}]', 'tradeGain');
+    console.assert([0, 59, 60, 1439, 1440, 2880].map(function (m) { return ago(0, m * 60000); }).join() === 'just now,59 min ago,1 hr ago,23 hr ago,1 day ago,2 days ago', 'ago');
     console.assert(phraseFor(1) === 'day day red wave tree' && phraseFor(16) === 'tree rain snow wolf red', 'phraseFor');
     console.log('[skidmons] pages selftest ok');
     return;
@@ -227,6 +233,7 @@
       '.skid-btn{background:#d9383a;color:#fff;border:0;border-radius:6px;padding:9px 16px;font-weight:600;cursor:pointer;font-size:14px}' +
       '.skid-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:44px 24px;text-align:center;margin-top:10px}' +
       '.skid-box .ic{font-size:34px}.skid-box h2{margin:12px 0 8px;color:#fff;font-size:20px}' +
+      '.mk-t th{cursor:default}.mk-t small{display:block;font-size:12px;color:#9aa0a6}.mk-t .up{color:#f07178}.mk-t .down{color:#4cc266}.mk-t a.lnk:hover{text-decoration:underline}.mk-t .num{font-variant-numeric:tabular-nums}@media(max-width:700px){.mk-t td:first-child{white-space:normal}.mk-t td.num:nth-child(2){white-space:nowrap}}@media(max-width:480px){.mk-t :is(th,td):nth-child(3){display:none}}.mk-s{margin:16px 0;color:#9aa0a6}' +
       '.tc-box{background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:16px;margin:0 0 20px}.tc-wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}@media(max-width:700px){.tc-wrap{grid-template-columns:minmax(0,1fr);gap:24px}}' +
       '.tc-side h2{margin:0 0 12px;font-size:17px;color:#fff;text-align:center}.tc-side h2 small{font-size:13px;font-weight:400;color:#9aa0a6}' +
       '.tc-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}@media(max-width:480px){.tc-slots{grid-template-columns:repeat(4,minmax(0,1fr))}}' +
@@ -623,6 +630,38 @@
       }).catch(function () { empty('The graph couldn\u2019t load. Refresh to try again'); });
     }
 
+    // Every limited sale on Roskid, newest first. Roskid allows 60 requests a minute per visitor and does not say who traded.
+    function renderMarket() {
+      var FEED = API + '/apisite/roskid/v1/market-activity?limit=50';
+      main.innerHTML = header('Market Activity', 'Every limited sold on Roskid, newest first. New sales show up within a minute.') +
+        '<table class="skid-t mk-t"><thead><tr><th>Item</th><th class="num">Price</th><th class="num">RAP now</th><th class="num">Sold</th></tr></thead><tbody></tbody></table>' +
+        '<p class="mk-s" role="status">Loading sales</p><button class="pl-btn" hidden>Show older sales</button>';
+      var body = main.querySelector('tbody'), status = main.querySelector('.mk-s'), more = main.querySelector('.pl-btn'), sales = {}, cursor = null;
+      function draw() {
+        var list = Object.keys(sales).map(function (id) { return sales[id]; }).sort(function (a, b) { return b.id - a.id; });
+        body.innerHTML = list.map(function (d) {
+          var g = tradeGain(d.recentAveragePrice, d.price), when = new Date(d.soldAt);
+          return '<tr><td><a class="lnk" href="/item?id=' + Number(d.assetId) + '"><img class="img" loading="lazy" alt="" src="' + thumb(Number(d.assetId)) + '"' + IMG + '>' + esc(d.name || 'Item ' + d.assetId) + '</a> ' + tagHtml(d.assetId) + '</td>' +
+            '<td class="num"><b>' + fmt(d.price) + '</b>' + (g.pct ? '<small class="' + (g.by > 0 ? 'up' : 'down') + '">' + g.pct + '% ' + (g.by > 0 ? 'over' : 'under') + ' RAP</small>' : '') + '</td>' +
+            '<td class="num">' + fmt(d.recentAveragePrice) + '</td><td class="num"><time datetime="' + esc(d.soldAt) + '" title="' + esc(when.toLocaleString()) + '">' + ago(when, Date.now()) + '</time></td></tr>';
+        }).join('');
+        status.textContent = list.length ? '' : 'No sales yet';
+        more.hidden = !cursor;
+      }
+      function load(from) {
+        return get(FEED + (from ? '&cursor=' + from : '')).then(function (r) {
+          if (from || !Object.keys(sales).length) cursor = r.nextPageCursor; // a refresh only adds new sales, it does not lose your place
+          (r.data || []).forEach(function (d) { sales[d.id] = d; });
+          draw();
+        });
+      }
+      function failed() { status.textContent = 'Roskid did not answer. Trying again within a minute'; }
+      more.onclick = function () { more.disabled = true; load(cursor).catch(function () { status.textContent = 'Could not load older sales. Try again in a minute'; }).then(function () { more.disabled = false; }); };
+      load().catch(failed);
+      // shortcut: over 50 sales in one minute would leave a gap until the page is reopened, page through them if Roskid gets that busy
+      setInterval(function () { if (!document.hidden) load().catch(function () { if (!body.children.length) failed(); }); }, 60000);
+    }
+
     function renderTradeCalc() {
       main.innerHTML = header('Trade Calculator', 'Click an empty slot, then click an item to put it there. Click an item in a slot to take it out.') +
         '<div class="tc-box"><div class="tc-wrap">' + [['L', 'Offer', 'What you give'], ['R', 'Request', 'What you get']].map(function (s) {
@@ -892,6 +931,7 @@
       'halloffame': function () { placeholder('Hall of Fame', 'The Hall of Fame is being built. Check back soon.'); },
       'skidmonsbadges': renderBadges, 'rolibadges': renderBadges, // the old address still works
       'tradecalculator': renderTradeCalc,
+      'marketactivity': renderMarket,
       'deals': renderDeals,
       'verify': renderVerify,
       'feedback': renderFeedback,
@@ -905,7 +945,7 @@
     };
     var PLACEHOLDER = {
       trades: 'Trade Ads', valuechanges: 'Value Changes', luckycat: 'Lucky Cat',
-      marketactivity: 'Market Activity', leaks: 'Leaks', staff: 'Staff', games: 'Games',
+      leaks: 'Leaks', staff: 'Staff', games: 'Games',
       gametable: 'Game Table', promotionrates: 'Promotion Rates', requestgame: 'Request a Game', developercommunitystaff: 'Developer Community',
       discordbots: 'Discord Bots', articles: 'Articles', preferences: 'Preferences',
       // catalog/marketplace subcategories with no public Roskid data
