@@ -23,6 +23,7 @@ const read = {
   items: live.read.items,
   players: async (db) => live.read.players(db, await read.values(db)),
   groups: live.read.groups,
+  owners: live.read.owners,
   team: async (db) => (await db.prepare('SELECT id FROM badges').all()).results.map((r) => r.id),
 };
 const people = async (db) => (await db.prepare('SELECT name, owner FROM people ORDER BY owner DESC, name').all()).results.map((p) => ({ name: p.name, owner: !!p.owner }));
@@ -162,7 +163,9 @@ function owner(me) { if (!me.owner) throw new Refused(403, 'Only the owner can d
 
 export default {
   async scheduled({ cron, scheduledTime }, { DB: db }) {
-    console.log(cron === '*/5 * * * *' ? await live.refreshGroups(db) : await live.refreshPlayers(db, Math.floor(scheduledTime / 60_000)));
+    console.log(cron === '*/5 * * * *' ? await live.refreshGroups(db)
+      : cron === '* * * * *' ? await live.refreshPlayers(db, Math.floor(scheduledTime / 60_000))
+      : await live.refreshItems(db, Math.floor(scheduledTime / 300_000), await read.values(db), new Date(scheduledTime).toISOString().slice(0, 10)));
   },
   async fetch(request, env) {
     const { DB: db, DISCORD_WEBHOOK: webhook, DISCORD_ROLE: role } = env;
@@ -171,6 +174,8 @@ export default {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       const file = path.endsWith('.json') && path.slice(0, -5);
       if (request.method === 'GET' && Object.hasOwn(read, file)) return reply(await read[file](db), 200, 'public, max-age=60');
+      const days = request.method === 'GET' && path.match(/^days\/([1-9]\d{0,14})\.json$/);
+      if (days) return reply(await live.itemDays(db, Number(days[1])), 200, 'public, max-age=60');
       if (request.method === 'POST' && path === 'feedback') return reply(await takeFeedback(request, env));
       if (request.method !== 'POST' || !Object.hasOwn(actions, path)) throw new Refused(404, 'Nothing here');
       const password = (request.headers.get('Authorization') ?? '').replace(/^Bearer /, '');

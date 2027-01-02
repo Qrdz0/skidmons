@@ -19,6 +19,15 @@
   g.skidData = function (file) {
     return json(LIVE + file).then(function (list) { if (!Array.isArray(list) || !list.length) throw new Error('empty'); return list; }).catch(function () { return json('/' + file); });
   };
+  // Who holds an item's copies, from Roskid's owners list. Used by the item page and by the server's daily record, so both count the same way.
+  // rows: [{ owner: { id } or null when Roskid hides them }], isPremium: (player id) => boolean. Hoarding = holding 2 copies or more
+  g.skidCopies = function (rows, isPremium) {
+    var held = {};
+    rows.forEach(function (r) { if (r.owner) held[r.owner.id] = (held[r.owner.id] || 0) + 1; });
+    var ids = Object.keys(held), premium = ids.filter(function (id) { return isPremium(id); });
+    function sum(list) { return list.reduce(function (n, id) { return n + held[id]; }, 0); }
+    return { copies: rows.length, available: sum(ids), premium: sum(premium), owners: ids.length, premiumOwners: premium.length, hoarded: sum(ids.filter(function (id) { return held[id] > 1; })) };
+  };
   g.skidValues.LIVE = LIVE;
   g.skidValues.cleanValues = cleanValues;
   g.skidValues.cleanTags = cleanTags;

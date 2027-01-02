@@ -44,6 +44,11 @@ assert.deepStrictEqual([saved.values[900001], saved.values[900002], saved.tags[9
 const open = await ask('', 'values.json', {}, 'GET');
 assert.deepStrictEqual([open.data[900001], open.cors], [1500, '*']);
 
+// item charts: only real item numbers get an answer
+assert.deepStrictEqual((await ask('', 'days/999999.json', {}, 'GET')).data, []);
+for (const path of ['days/0.json', 'days/1%20OR%201=1.json', 'days/x.json', 'days/.json', 'days/1']) await refused(404, '', path, {}, 'GET');
+assert.strictEqual(typeof (await ask('', 'owners.json', {}, 'GET')).data, 'object');
+
 // each changed value makes one card with its note, and nothing else does
 assert.strictEqual(saved.discord, true);
 assert.deepStrictEqual([posts.length, posts[0].embeds.length, posts[0].content, posts[0].allowed_mentions], [1, 2, '<@&123>', { roles: ['123'] }]);

@@ -59,15 +59,37 @@
   // Roblox/Roskid catalog name slug: spaces -> hyphens, drop other punctuation. Routing is by id,
   // so the slug is cosmetic; an empty/off slug still resolves. Pure.
   function slug(s) { return String(s == null ? '' : s).trim().replace(/[^\w\s-]/g, '').replace(/\s+/g, '-'); }
-  // SVG path "M.. L.." for a sparkline of vals across w x h (y inverted; min at bottom). Pure.
-  function linePath(vals, w, h) {
-    var n = (vals || []).length; if (!n) return '';
-    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals), span = (max - min) || 1;
-    return vals.map(function (v, i) {
-      var x = n === 1 ? w / 2 : i * w / (n - 1);
-      return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (h - (v - min) / span * h).toFixed(1);
-    }).join(' ');
+  // ---- item page maths, all pure ----
+  // 'Dominus Rex' -> 'DR'. A one-word name has none.
+  function acronym(name) { var w = String(name || '').match(/[A-Za-z0-9]+/g) || []; return w.length < 2 ? '' : w.map(function (x) { return /^\d/.test(x) ? x : x.charAt(0).toUpperCase(); }).join(''); }
+  // Roskid moves RAP a tenth of the way to each sale price; the first sale sets it.
+  function rapAfter(rap, price) { return rap ? rap * 0.9 + price * 0.1 : price; }
+  // RAP after every sale: [[time, rap]]. Empty when it does not end at today's RAP, so the chart never draws a guess.
+  // sales: [{ t, price }] oldest first
+  function rapHistory(sales, live) {
+    var rap = 0, out = sales.map(function (s) { rap = rapAfter(rap, s.price); return [s.t, Math.round(rap)]; });
+    return Math.abs(rap - (live || 0)) <= 2 ? out : [];
   }
+  // One entry per day with sales: [[day start, average price, number sold]]
+  function dailySales(sales) {
+    var days = [];
+    sales.forEach(function (s) {
+      var t = new Date(s.t).setHours(0, 0, 0, 0), d = days[days.length - 1];
+      if (!d || d[0] !== t) days.push(d = [t, 0, 0]);
+      d[1] = (d[1] * d[2] + s.price) / ++d[2];
+    });
+    return days.map(function (d) { return [d[0], Math.round(d[1]), d[2]]; });
+  }
+  // Share of the available copies sold in the last 30 days
+  function demandOf(sold, available) { var s = available ? sold / available : 0; return !s ? 'Terrible' : s < 0.1 ? 'Low' : s < 0.25 ? 'Normal' : s < 0.5 ? 'High' : 'Amazing'; }
+  // RAP now against 30 days ago, or against the first sale if that was later. points: [[time, rap]] oldest first
+  function trendOf(points, now) {
+    var old = points.filter(function (p) { return p[0] <= now - 30 * 864e5; }).pop() || points[0], last = points[points.length - 1];
+    if (!old || !old[1]) return 'None';
+    var change = last[1] / old[1] - 1;
+    return change > 0.05 ? 'Rising' : change < -0.05 ? 'Falling' : 'Stable';
+  }
+
   // Usernames matching q, one row per player (names.json also keys display names). Prefix matches first. Pure.
   function searchNames(names, q) {
     q = String(q || '').trim().toLowerCase();
@@ -121,8 +143,12 @@
     console.assert(pageList(200, 200).join() === '1,...,196,197,198,199,200', 'pageList end');
     console.assert(JSON.stringify(dealPct(1000, [600, 576])) === '{"price":576,"deal":42}', 'dealPct min+round');
     console.assert(dealPct(1000, []) === null && dealPct(0, [5]) === null, 'dealPct guards');
-    console.assert(linePath([0, 10], 100, 20) === 'M0.0 20.0 L100.0 0.0', 'linePath two');
-    console.assert(linePath([5], 10, 10) === 'M5.0 10.0' && linePath([], 10, 10) === '', 'linePath single+empty');
+    console.assert([acronym('BIG: Silverthorn Antlers'), acronym('New Years Crown 2012'), acronym('Goldrow'), acronym(null)].join() === 'BSA,NYC2012,,', 'acronym');
+    var sold = [{ t: 1, price: 1000 }, { t: 2, price: 600 }, { t: 9e8, price: 576 }];
+    console.assert(rapHistory(sold, 922).join(';') === '1,1000;2,960;900000000,922' && !rapHistory(sold, 700).length && !rapHistory([], 0).length, 'rapHistory ends at live RAP or stays empty');
+    console.assert(dailySales(sold).map(function (d) { return d[1] + 'x' + d[2]; }).join() === '800x2,576x1', 'dailySales');
+    console.assert([demandOf(0, 9), demandOf(3, 0), demandOf(1, 20), demandOf(1, 10), demandOf(1, 4), demandOf(9, 9)].join() === 'Terrible,Terrible,Low,Normal,High,Amazing', 'demandOf');
+    console.assert([trendOf([], 1), trendOf([[1, 100]], 2), trendOf([[1, 100], [2, 120]], 3), trendOf([[1, 500], [2, 100], [90 * 864e5, 90]], 90 * 864e5)].join() === 'None,Stable,Rising,Falling', 'trendOf');
     console.assert(slug('Epic Egg') === 'Epic-Egg' && slug("Red Valk's  Hood") === 'Red-Valks-Hood', 'slug');
     VALUES = { 2: 50, 3: 0 };
     console.assert(priced([{ id: 1, rap: 9 }, { id: 2, rap: 1 }, { id: 3, rap: 99 }]).map(function (i) { return i.id + ':' + i.value; }).join() === '2:50,1:9,3:0', 'priced override, fallback, zero');
@@ -197,7 +223,7 @@
     var style = document.createElement('style');
     style.textContent =
       '#navbarUgcDropdown,[aria-labelledby="navbarUgcDropdown"],.navbar_menu_item_outer:has(#navbarUgcDropdown),.nav-item:has(#navbarUgcDropdown){display:none!important}' +
-      '#skid-main{max-width:1138px;margin:16px auto 40px;padding:0 12px;color:#e8eaed}' +
+      '#skid-main{width:100%;max-width:1138px;margin:16px auto 40px;padding:0 12px;color:#e8eaed}' +
       '#skid-main h1{font-size:26px;margin:0 0 4px;color:#fff}' +
       '#skid-main .sub{color:#9aa0a6;font-size:13px;margin:0 0 20px}' +
       '#skid-main a{color:#e05658}' +
@@ -207,20 +233,26 @@
       '.skid-c:hover{border-color:#d9383a}' +
       '.sk-tag{display:inline-block;padding:0 6px;border-radius:2px;color:#14171c;font-size:12px;font-weight:600;line-height:20px;white-space:nowrap}.sk-tag.rare{position:relative;width:24px;height:24px;padding:0;background:url(/rare.svg) center/contain no-repeat;font-size:0;vertical-align:middle}.sk-tag.rare:hover::after{content:"Rare";position:absolute;top:28px;left:0;z-index:2;padding:0 8px;border-radius:4px;background:#0b0d10;color:#fff;font-size:13px;line-height:26px}.sk-tag.projected{background:#f0b429}:not(.sk-tags)>.sk-tag+.sk-tag{margin-left:4px}.is-rare,.is-projected{position:relative}.is-rare{box-shadow:0 0 0 1px #5dadec}.is-projected{box-shadow:0 0 0 1px #f0b429}.sk-tags{position:absolute;top:6px;left:6px;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px}' +
       '.skid-t a.lnk{color:inherit;text-decoration:none}.skid-t tr.lnk{cursor:pointer}' +
-      '.id-wrap{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start;background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:18px}' +
-      '.id-wrap img{width:180px;height:180px;object-fit:contain;background:#2b2f34;border-radius:8px}' +
-      '.id-stats{display:flex;gap:28px;flex-wrap:wrap;margin-top:10px}' +
-      '.id-stats b{color:#d9383a;font-size:20px;display:block;line-height:1.1}.id-stats span{color:#9aa0a6;font-size:12px}' +
-      '#skid-main h1.id-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}' +
-      '#skid-main a.roskid-link{font-size:13px;font-weight:600;background:#d9383a;color:#fff;padding:5px 12px;border-radius:6px;text-decoration:none;white-space:nowrap}' +
-      '#skid-main a.roskid-link:hover{background:#c22e30}' +
-      '.id-chart-wrap{margin-top:16px;background:#1e2024;border:1px solid #34383d;border-radius:10px;padding:16px}' +
-      '.id-chart-wrap h3{margin:0 0 12px;font-size:13px;color:#9aa0a6;font-weight:600;text-transform:uppercase;letter-spacing:.04em}' +
-      '.id-chart{width:100%;height:120px;display:block}' +
-      '.id-chart-note{color:#9aa0a6;font-size:13px;margin:0}' +
       '.skid-c .thumb{width:100%;aspect-ratio:1/1;object-fit:contain;background:#2b2f34;display:block}' +
       '.skid-c .b{padding:9px 10px}.skid-c .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.skid-c .p{color:#e05658;font-weight:700;margin-top:3px}.skid-c .rap{color:#9aa0a6;font-size:12px}' +
+      '#skid-main .it-top h1{flex-wrap:wrap;gap:4px 10px}.it-ac{color:#9aa3b2;font-weight:400}.it-rare{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:600}.it-rare .sk-tag.rare:hover::after{content:none}' +
+      '#skid-main .it-h{font-size:18px;color:#fff;margin:24px 0 12px}' +
+      '.it-tabs{display:flex;border-bottom:1px solid #353c48;overflow-x:auto;scrollbar-width:none}.it-tabs button{flex:1;min-height:44px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:#1f232b;color:#9aa3b2;font-size:14px;white-space:nowrap;cursor:pointer}.it-tabs button:hover{color:#fff}.it-tabs button[aria-pressed=true]{background:none;border-color:#e05658;color:#fff;font-weight:600}' +
+      '#skid-main :is(.it-tabs button,.it-tools :is(button,input),.it-list :is(button,select,input)):focus-visible{outline:2px solid #e54c4e;outline-offset:-2px}' +
+      '.it-main{display:grid;grid-template-columns:minmax(0,1fr)}.it-pic{position:relative;display:grid;place-items:center;padding:16px;background:#1f232b}.it-pic img{width:232px;height:232px;object-fit:contain}.it-lim{position:absolute;left:16px;bottom:12px;padding:0 6px;border-radius:2px;background:#2f9e4f;color:#fff;font-size:11px;font-weight:700;line-height:18px;overflow:hidden}.it-lim b{display:inline-block;margin:0 -6px 0 6px;padding:0 6px;background:#f0b429;color:#14171c}' +
+      '.it-facts{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;margin:0;padding:20px 24px}.it-facts>div,.it-4>div{display:flex;align-items:center;gap:12px;min-width:0}.it-facts svg,.it-4 svg{flex:none;width:24px;height:24px;color:#9aa3b2}.it-facts dt,.it-4 dt,.it-8 dt{font-weight:400;font-size:13px;color:#9aa3b2}.it-facts dd,.it-4 dd,.it-8 dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.it-facts dd{font-size:16px}' +
+      '.it-4,.it-8{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}.it-4>div{padding:14px 16px;background:#252a33;border:1px solid #353c48;border-radius:4px}.it-4 dd{font-size:19px}' +
+      '.it-8 div{padding:12px 8px;text-align:center;background:#252a33;border:1px solid #353c48;border-top:2px solid #e05658;border-radius:4px}.it-8 dd{font-size:18px}' +
+      '@media(min-width:760px){.it-main{grid-template-columns:280px minmax(0,1fr)}.it-pic{border-right:1px solid #353c48}.it-4,.it-8{grid-template-columns:repeat(4,1fr)}}@media(max-width:480px){.it-facts{padding:16px;gap:16px 8px}.it-facts>div,.it-4>div{gap:8px}.it-4>div{padding:12px}.it-facts svg,.it-4 svg{width:20px;height:20px}.it-4 dd{font-size:17px}}' +
+      '.it-box{background:#252a33;border:1px solid #353c48;border-radius:4px;overflow:hidden;margin-bottom:12px}' +
+      '.it-chart{padding:12px 16px}.it-tools{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.it-tools .pl-ranges{flex-wrap:wrap}.it-tools .pl-ranges button{min-width:42px;min-height:36px;font-size:13px}.it-dates{display:flex;align-items:center;gap:6px;color:#9aa3b2;font-size:13px}.it-dates input{height:36px;width:132px;padding:0 8px;border:1px solid #353c48;border-radius:4px;background:#1b1f26;color:#e6e9ef;color-scheme:dark;font:inherit}.it-dates button{display:grid;place-items:center;width:36px;height:36px;border:1px solid #353c48;border-radius:4px;background:none;color:#e6e9ef;cursor:pointer}@media(max-width:600px){.it-tools .pl-ranges{width:100%}.it-tools .pl-ranges button{flex:1;min-width:0;min-height:44px}.it-dates{width:100%}.it-dates input{flex:1;width:0;min-width:0;height:44px}.it-dates button{width:44px;height:44px}}' +
+      '.it-plot{position:relative;margin-top:12px}.it-plot svg{display:block;width:100%;touch-action:pan-y}.it-plot .tip{position:absolute;top:0;left:0;padding:8px 12px;border:1px solid #353c48;border-radius:4px;background:#303642;font-size:13px;pointer-events:none;white-space:nowrap}.it-plot .tip[hidden]{display:none}.it-nav{display:block;width:100%;height:44px;margin-top:8px;cursor:grab;touch-action:pan-y}.it-chart text{fill:#9aa3b2;font-size:12px}' +
+      '.it-chart .legend{display:flex;flex-wrap:wrap;justify-content:center}.it-chart .legend button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border:0;background:none;color:#e6e9ef;font-size:14px;cursor:pointer}.it-chart .legend button::before{content:"";width:16px;height:3px;background:var(--c)}.it-chart .legend button[aria-pressed=false]{color:#7f8896}.it-chart .legend button[aria-pressed=false]::before{background:#555d6b}.it-chart p{margin:0;color:#9aa3b2;font-size:13px;text-align:center}' +
+      '.it-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;color:#9aa3b2;font-size:14px}.it-bar label{display:inline-flex;align-items:center;gap:8px}.it-bar :is(select,input){height:40px;padding:0 10px;border:1px solid #353c48;border-radius:4px;background:#1b1f26;color:#e6e9ef;font:inherit}.it-bar input{width:180px}@media(max-width:480px){.it-bar :is(select,input){height:44px;font-size:16px}.it-bar input{width:130px}}' +
+      '.it-list table.skid-t th{padding:0}.it-list .skid-t th button{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 12px;border:0;background:none;color:inherit;font:inherit;font-weight:600;cursor:pointer}.it-list .skid-t th.plain{padding:0 12px;cursor:default}.it-list .skid-t th span{width:10px;font-size:10px}.it-list .skid-t td{font-variant-numeric:tabular-nums;border-color:#353c48}.it-list .skid-t tr:hover td{background:#2a303a}' +
+      '#skid-main .it-list a.it-who{display:inline-flex;align-items:center;gap:10px;color:#fff;font-weight:600;text-decoration:none}#skid-main .it-list a.it-who:hover{text-decoration:underline}.it-list .it-who img,.it-list .it-who i{width:36px;height:36px;object-fit:contain;border-radius:4px;background:#1f232b}.it-list .hid{color:#9aa3b2;font-weight:400}#skid-main .it-list .pl-btn{min-height:32px;padding:0 14px;border-radius:16px;font-size:13px}.it-list .lb-pg{margin:0}.it-rows{overflow-x:auto}.it-none{padding:32px 16px;text-align:center;color:#9aa3b2}' +
+      '@media(max-width:700px){.it-list .skid-t th button,.it-list .skid-t th.plain,.it-list .skid-t td{padding-left:6px;padding-right:6px}.it-list .wide{display:none}.it-list .skid-t td:nth-child(2){white-space:nowrap}#skid-main .it-list .pl-btn{min-height:44px;border-radius:22px;padding:0 12px}#skid-main .it-list a.it-who{min-height:44px;white-space:normal;overflow-wrap:anywhere}}@media(max-width:480px){.it-tabs button{padding:0 4px;font-size:13px}.it-list .skid-t{font-size:13px}.it-list .skid-t th button,.it-list .skid-t th.plain,.it-list .skid-t td{padding-left:4px;padding-right:4px}.it-list .skid-t th span:empty{display:none}#skid-main .it-list a.it-who{gap:6px}.it-list .it-who img,.it-list .it-who i{width:28px;height:28px}}' +
       'table.skid-t{width:100%;border-collapse:collapse;font-size:14px}' +
       '.skid-t th,.skid-t td{padding:9px 12px;border-bottom:1px solid #2b2f34;text-align:left;white-space:nowrap}' +
       '.skid-t th{color:#9aa0a6;font-weight:600;cursor:pointer;user-select:none}' +
@@ -632,8 +664,9 @@
 
     // Every limited sale on Roskid, newest first. Roskid allows 60 requests a minute per visitor and does not say who traded.
     function renderMarket() {
-      var FEED = API + '/apisite/roskid/v1/market-activity?limit=50';
-      main.innerHTML = header('Market Activity', 'Every limited sold on Roskid, newest first. New sales show up within a minute.') +
+      var only = (location.search.match(/[?&]item=(\d+)/) || [])[1]; // from an item page's Sales button
+      var FEED = API + '/apisite/roskid/v1/market-activity?limit=50' + (only ? '&assetId=' + only : '');
+      main.innerHTML = (only ? header('Sales of one item', 'Newest first. New sales show up within a minute.') + '<p class="sub"><a href="/item?id=' + only + '">Back to the item</a> \u00b7 <a href="/marketactivity">All sales</a></p>' : header('Market Activity', 'Every limited sold on Roskid, newest first. New sales show up within a minute.')) +
         '<table class="skid-t mk-t"><thead><tr><th>Item</th><th class="num">Price</th><th class="num">RAP now</th><th class="num">Sold</th></tr></thead><tbody></tbody></table>' +
         '<p class="mk-s" role="status">Loading sales</p><button class="pl-btn" hidden>Show older sales</button>';
       var body = main.querySelector('tbody'), status = main.querySelector('.mk-s'), more = main.querySelector('.pl-btn'), sales = {}, cursor = null;
@@ -646,6 +679,7 @@
             '<td class="num">' + fmt(d.recentAveragePrice) + '</td><td class="num"><time datetime="' + esc(d.soldAt) + '" title="' + esc(when.toLocaleString()) + '">' + ago(when, Date.now()) + '</time></td></tr>';
         }).join('');
         status.textContent = list.length ? '' : 'No sales yet';
+        if (only && list.length) main.querySelector('h1').textContent = 'Sales of ' + list[0].name;
         more.hidden = !cursor;
       }
       function load(from) {
@@ -750,51 +784,270 @@
       });
     }
 
+    var ICONS = { // 24px line icons
+      box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', tag: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01', copies: 'M9 9h11v11H9zM5 15H4V4h11v1',
+      star: 'M12 3l2.7 5.7 6.3.8-4.6 4.3 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z', bars: 'M5 20v-6M12 20V9M19 20V4', line: 'M3 17l6-6 4 4 8-9M15 6h6v6', hoard: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+      pulse: 'M22 12h-4l-3 8L9 4l-3 8H2', gem: 'M7 4h10l4 5-9 11L3 9zM3 9h18', person: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+      coin: 'M12 2l8.700 5v10L12 22l-8.700-5V7zM12 8l3.500 2v4L12 16l-3.500-2v-4z', hash: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', down: 'M12 4v11M7 11l5 5 5-5M5 20h14'
+    };
+    function icon(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS[name] + '"/></svg>'; }
+    // Every page of a Roskid list, up to 1,000 rows
+    function allPages(path, cursor, got) {
+      return get(API + path + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')).then(function (j) {
+        got = (got || []).concat(j.data || []);
+        return j.nextPageCursor && got.length < 1000 ? allPages(path, j.nextPageCursor, got) : got;
+      });
+    }
+    // A row of tabs above box. names: { key: label }, show(key) fills the box
+    function tabs(label, names, box, show) {
+      var bar = document.createElement('div');
+      bar.className = 'it-tabs';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', label);
+      bar.innerHTML = Object.keys(names).map(function (k) { return '<button data-k="' + k + '">' + names[k] + '</button>'; }).join('');
+      function pick(k) { bar.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.k === k); }); show(k); }
+      bar.onclick = function (e) { if (e.target.dataset.k) pick(e.target.dataset.k); };
+      box.before(bar);
+      pick(Object.keys(names)[0]);
+      return pick;
+    }
+
     function renderItemDetail(id) {
       if (!/^\d+$/.test(String(id || ''))) { notFound(); return; }
       loading('Item ' + id);
-      Promise.allSettled([
-        skidData('items.json'),
-        get(API + '/apisite/economy/v1/assets/' + id + '/resale-data'),
-        get(API + '/apisite/economy/v1/assets/' + id + '/resellers?limit=10')
+      var asset = API + '/apisite/economy/v1/assets/' + id, orNull = function () { return null; };
+      Promise.all([
+        skidData('items.json').catch(orNull), get(asset + '/resale-data').catch(orNull), allPages('/apisite/economy/v1/assets/' + id + '/resellers?limit=100').catch(orNull),
+        allPages('/apisite/inventory/v2/assets/' + id + '/owners?limit=100').catch(orNull), allPages('/apisite/roskid/v1/market-activity?limit=100&assetId=' + id).catch(orNull),
+        get(skidValues.LIVE + 'owners.json').catch(orNull), get(skidValues.LIVE + 'days/' + Number(id) + '.json').catch(orNull)
       ]).then(function (r) {
-        var item = r[0].status === 'fulfilled' ? (r[0].value || []).filter(function (x) { return String(x.id) === String(id); })[0] : null;
-        var rd = r[1].status === 'fulfilled' ? (r[1].value || {}) : {};
-        var resellers = r[2].status === 'fulfilled' ? ((r[2].value || {}).data || []) : [];
-        var name = (item && item.name) || 'Item ' + id;
-        var prices = resellers.map(function (x) { return x.price; }).filter(function (p) { return p > 0; });
-        var best = prices.length ? Math.min.apply(null, prices) : null;
-        var vol = (rd.volumeDataPoints || []).map(function (p) { return Number(p.value) || 0; });
-        var avgDaily = vol.length ? Math.round(vol.reduce(function (a, b) { return a + b; }, 0) / vol.length) : null;
-        // RAP history: daily priceDataPoints, oldest first. One point can't draw a line.
-        var hist = (rd.priceDataPoints || []).slice().sort(function (a, b) { return new Date(a.date) - new Date(b.date); }).map(function (p) { return Number(p.value) || 0; });
+        var item = (r[0] || []).filter(function (x) { return String(x.id) === String(id); })[0], rd = r[1] || {}, rows = r[3], people = r[5] || {}, days = r[6] || [];
+        if (!item && !r[1] && !rows) { main.innerHTML = header('Couldn\u2019t load this item', '') + '<div class="skid-box"><p class="skid-muted">Roskid did not answer, or this is not a limited. Refresh to try again.</p></div>'; return; }
+        if (!item && rows && !rows.length) { main.innerHTML = header('Item not found', '') + '<div class="skid-box"><p class="skid-muted">There is no Roskid limited with the number ' + id + '.</p><a class="pl-btn" href="/catalog">Back to the catalog</a></div>'; return; }
+        var now = Date.now(), name = (item && item.name) || ((r[4] || [])[0] || {}).name || 'Item ' + id;
+        var rap = Math.round(rd.recentAveragePrice != null ? rd.recentAveragePrice : item ? item.rap : 0) || 0, value = valueOf(id, rap);
+        var prices = r[2] && r[2].map(function (x) { return x.price; }).filter(function (p) { return p > 0; }), best = prices && prices.length ? Math.min.apply(null, prices) : null;
+        var sales = (r[4] || []).map(function (s) { return { t: new Date(s.soldAt).getTime(), price: s.price }; }).sort(function (a, b) { return a.t - b.t; }), last = sales[sales.length - 1];
+        var isPremium = function (who) { return !!(people[who] && people[who].premium); };
+        var c = rows && skidCopies(rows, isPremium), premiumKnown = Object.keys(people).some(function (k) { return people[k].premium != null; });
+        if (c && !premiumKnown) c.premium = c.premiumOwners = null; // the server has not answered
+        var hoardPct = c && c.available ? c.hoarded / c.available * 100 : 0;
+        var made = (rows || []).map(function (x) { return new Date(x.created).getTime(); }).sort(function (a, b) { return a - b; });
+        var month = sales.filter(function (s) { return s.t > now - 30 * 864e5; }).length, age = made.length ? Math.min(30, Math.max(1, (now - made[0]) / 864e5)) : 30;
+        var unique = sales.length ? r[4][0].isLimitedUnique : (rows || []).some(function (x) { return x.serialNumber != null; });
 
-        function tile(v, label) { return '<div><b>' + fmt(v) + '</b><span>' + label + '</span></div>'; }
-        var chart;
-        if (hist.length >= 2) {
-          var line = linePath(hist, 300, 120);
-          chart = '<svg class="id-chart" viewBox="0 0 300 120" preserveAspectRatio="none">' +
-            '<path d="' + line + ' L300.0 120 L0.0 120 Z" fill="rgba(217,56,58,.14)" stroke="none"/>' +
-            '<path d="' + line + '" fill="none" stroke="#d9383a" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>';
-        } else {
-          chart = '<p class="id-chart-note">Not enough history yet \u2014 the RAP chart fills in as daily snapshots accumulate.</p>';
+        // chart lines: [[time, number]]. Days are kept by the Skidmons server and end in the live number
+        function kept(key, live) {
+          var out = days.map(function (d) { return [Math.min(new Date(d.day + 'T00:00:00').getTime(), now - 1), d[key]]; }).filter(function (p) { return p[1] != null; });
+          return live == null ? out : out.concat([[now, live]]);
         }
+        var raps = rapHistory(sales, rap);
+        raps = raps.length ? raps.concat([[now, rap]]) : kept('rap', rap);
+        var values = value === rap && days.every(function (d) { return d.value === d.rap; }) ? raps : kept('value', value); // without a set value it has always been the RAP
+        var perDay = dailySales(sales), trend = trendOf(rap ? raps : [], now), demand = !c || !r[4] ? null : sales.length ? demandOf(month, c.available) : 'None';
+        var when = function (t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
+        var pct = function (n) { return n.toFixed(1) + '%'; }, known = function (n) { return n == null ? '\u2014' : typeof n === 'number' ? fmt(n) : n; };
+        var gain = best && value ? tradeGain(value, best) : null;
+        function fact(ic, label, v, why) { return '<div' + (why ? ' title="' + why + '"' : '') + '>' + (ic ? icon(ic) : '') + '<div><dt>' + label + '</dt><dd>' + esc(known(v)) + '</dd></div></div>'; }
+        function stat(label, v, why) { return '<div' + (why ? ' title="' + why + '"' : '') + '><dt>' + label + '</dt><dd>' + esc(known(v)) + '</dd></div>'; }
+        var short = acronym(name), tags = tagList(id);
 
+        document.title = name + ' | Skidmons';
         main.innerHTML =
-          '<h1 class="id-title">' + esc(name) + tagHtml(id) +
-          '<a class="roskid-link" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></h1>' +
-          '<p class="sub">Roskid Limited \u00b7 ID ' + id + '</p>' +
-          '<div class="id-wrap"><img alt="" src="' + thumb(id) + '"' + IMG + '><div><div class="id-stats">' +
-          tile(valueOf(id, item ? item.rap : rd.recentAveragePrice), 'Value') +
-          tile(item ? item.rap : rd.recentAveragePrice, 'RAP') +
-          tile(best, 'Best Price') +
-          tile(rd.numberRemaining, 'Remaining') +
-          tile(rd.assetStock, 'Stock') +
-          tile(rd.sales, 'Sales') +
-          tile(avgDaily, 'Avg Daily Sales') +
-          '</div></div></div>' +
-          '<div class="id-chart-wrap"><h3>RAP history</h3>' + chart + '</div>' +
-          '<p class="sub" style="margin-top:18px"><a href="/catalog">\u2190 Back to catalog</a></p>';
+          '<div class="pl-top it-top"><div><h1>' + esc(name) + (short ? ' <span class="it-ac">(' + short + ')</span>' : '') +
+          tags.map(function (t) { return t === 'rare' ? '<span class="it-rare"><span class="sk-tag rare"></span>Rare</span>' : '<span class="sk-tag projected" title="The price looks pushed up. Check it before you trade">PROJECTED</span>'; }).join('') + '</h1><p class="sub">Roskid Limited</p></div>' +
+          '<div class="pl-acts"><a class="pl-btn" href="/trades">Trade Ads</a><a class="pl-btn" href="/marketactivity?item=' + id + '">Sales</a><button class="pl-btn" data-go="value">Value Changes</button><a class="pl-btn" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></div></div>' +
+          '<section class="it-box it-main" aria-label="Item details"><div class="it-pic"><img alt="" src="' + thumb(id).replace(/=150/g, '=420') + '"' + IMG + '><span class="it-lim">LIMITED' + (unique ? '<b>U</b>' : '') + '</span></div><div><dl class="it-facts"></dl></div></section>' +
+          '<dl class="it-4">' + fact('coin', 'Best Price', r[2] ? best || 'Not for sale' : null) + fact('line', 'RAP', rap) + fact('gem', 'Value', value) + fact('person', 'Demand', demand, 'Copies sold in the last 30 days against copies available') + '</dl>' +
+          '<h2 class="it-h" id="charts">Charts</h2><section class="it-box" aria-label="Charts"><div class="it-chart"></div></section>' +
+          '<h2 class="it-h">Ownership</h2><dl class="it-8">' + stat('Total Copies', c && c.copies) + stat('Available Copies', c && c.available, 'Copies with an owner Roskid shows') + stat('Premium Copies', c && c.premium, 'Copies owned by players with a Roskid membership') +
+          stat('Hidden Copies', c && c.copies - c.available, 'Roskid does not say who owns these') + stat('Owners', c && c.owners) + stat('Premium Owners', c && c.premiumOwners) + stat('Hoarded Copies', c && c.hoarded, 'Copies held by players who own 2 or more') + stat('Percent Hoarded', c && pct(hoardPct)) + '</dl>' +
+          '<h2 class="it-h">Owner Lists</h2><section class="it-box it-list" aria-label="Owner lists"><div></div></section>' +
+          '<p class="sub">Demand, Trend and Avg Daily Sales come from the last 30 days of Roskid sales. Trade opens the owner\u2019s Roskid profile.</p>';
+
+        var FACTS = {
+          overview: fact('box', 'Type', item && item.type ? item.type.replace(/([a-z])([A-Z])/g, '$1 $2') : null) + fact('tag', 'Acronym', short || 'None') +
+            fact('copies', 'Available Copies', c && c.available) + fact('line', 'RAP After Sale', best ? Math.round(rapAfter(rap, best)) : null, 'RAP if someone buys it at the best price') +
+            fact('star', 'Premium Copies', c && c.premium) + fact('hoard', 'Hoarded', c && pct(hoardPct)) +
+            fact('bars', 'Avg Daily Sales', r[4] && (month / age).toFixed(2)) + fact('pulse', 'Trend', r[4] && trend, 'RAP now against 30 days ago'),
+          valuation: fact('gem', 'Value', value) + fact('line', 'RAP', rap) + fact('coin', 'Best Price', r[2] ? best || 'Not for sale' : null) + fact('bars', 'Best Price vs Value', gain ? (gain.by ? gain.pct + '% ' + (gain.by > 0 ? 'over' : 'under') : 'Same') : null) +
+            fact('person', 'Value Set By', VALUES[id] == null ? 'RAP' : 'Value Team') + fact('copies', 'Sellers', prices && prices.length) + fact('pulse', 'Demand', demand) + fact('tag', 'Tags', tags.map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); }).join(', ') || 'None'),
+          info: fact('hash', 'Item ID', String(id)) + fact('box', 'Limited Type', unique ? 'Limited U' : 'Limited') + fact('copies', 'Sold by Roskid', rd.sales) + fact('hoard', 'Left in Stock', rd.numberRemaining) +
+            fact('bars', 'Resales', r[4] && sales.length) + fact('coin', 'Last Sale Price', last && last.price) + fact('clock', 'Last Sale', r[4] && (last ? ago(last.t, now) : 'None')) + fact('clock', 'First Copy', made.length ? when(made[0]) : null)
+        };
+        var facts = main.querySelector('.it-facts');
+        tabs('Item details', { overview: 'Overview', valuation: 'Valuation', info: 'More Info' }, facts, function (k) { facts.innerHTML = FACTS[k]; });
+
+        var chart = main.querySelector('.it-chart'), RED = '#e05658', GREEN = '#45c463', BLUE = '#5dadec', GOLD = '#f0b429', GREY = '#9aa3b2', PURPLE = '#b48ee6';
+        var CHARTS = {
+          history: [{ label: 'Avg Daily Sales Price', color: BLUE, pane: 'R$', slope: true, daily: true, points: perDay }, { label: 'Sales Volume', color: RED, pane: 'Count', bar: true, daily: true, points: perDay.map(function (d) { return [d[0], d[2]]; }) },
+            { label: 'RAP', color: GREEN, pane: 'R$', points: rap ? raps : [] }, { label: 'Best Price', color: GOLD, pane: 'R$', off: true, points: kept('best', best) }, { label: 'Sellers', color: PURPLE, pane: 'Count', off: true, points: kept('sellers', prices && prices.length) }],
+          value: [{ label: 'RAP', color: GREEN, pane: 'R$', points: raps }, { label: 'Value', color: RED, pane: 'R$', dash: values === raps, points: values }],
+          copies: [{ label: 'Total Copies', color: GREY, pane: 'Copies', points: made.map(function (t, i) { return [t, i + 1]; }).concat(made.length ? [[now, made.length]] : []) }, { label: 'Available Copies', color: GREEN, pane: 'Copies', points: kept('available', c && c.available) }, { label: 'Premium Copies', color: GOLD, pane: 'Copies', points: kept('premium', c && c.premium) }],
+          owners: [{ label: 'Owners', color: RED, pane: 'Owners', points: kept('owners', c && c.owners) }, { label: 'Premium Owners', color: GOLD, pane: 'Owners', points: kept('premium_owners', c && c.premiumOwners) }],
+          hoarding: [{ label: 'Hoarded Copies', color: RED, pane: 'Copies', points: kept('hoarded', c && c.hoarded) }, { label: 'Available Copies', color: GREEN, pane: 'Copies', points: kept('available', c && c.available) }]
+        };
+        var since = days.length ? when(new Date(days[0].day + 'T00:00:00').getTime()) : 'today', NOTES = { history: 'Best Price and Sellers are recorded', copies: 'Available and Premium are recorded', owners: 'Recorded', hoarding: 'Recorded' };
+        var openChart = tabs('Charts', { history: 'History', value: 'Value', copies: 'Copies', owners: 'Ownership', hoarding: 'Hoarding' }, chart, function (k) {
+          timeChart(chart, slug(name) + '-' + k, CHARTS[k], NOTES[k] ? NOTES[k] + ' since ' + since : '');
+        });
+        main.querySelector('[data-go]').onclick = function () { openChart('value'); document.getElementById('charts').scrollIntoView({ behavior: 'smooth' }); };
+        ownerLists(main.querySelector('.it-list > div'), rows, people, isPremium, premiumKnown);
+      }).catch(function (e) { console.error(e); main.innerHTML = header('Couldn\u2019t load this item', '') + '<div class="skid-box"><p class="skid-muted">Something went wrong. Refresh to try again.</p></div>'; });
+    }
+
+    // Lines and bars over time, with ranges, dates and a slider. Numbers hold until the next one, unless a series has slope.
+    // series: [{ label, color, pane: axis title, points: [[time, number]] oldest first, bar, slope, dash, daily: one number a day, off: hidden at first }]
+    function timeChart(box, file, series, note) {
+      series = series.filter(function (s) { return s.points.length; });
+      if (!series.length) { box.innerHTML = '<div class="pl-empty">No history yet</div>'; return; }
+      import('/game/public/chart.js').then(function (m) {
+        var DAY = 864e5, now = Date.now(), DAYS = { '1d': 1, '3d': 3, '1w': 7, '1m': 30, '3m': 91, '6m': 182, '1y': 365, All: 0 }, H = 300, NAV = 44;
+        var first = Math.min(now - DAY, Math.min.apply(null, series.map(function (s) { return s.points[0][0]; }))), from = first, to = now, hover = null;
+        var short = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }), iso = function (t) { return new Date(t).toLocaleDateString('en-CA'); };
+        series.forEach(function (s) { s.on = !s.off; });
+        box.innerHTML = '<div class="it-tools"><div class="pl-ranges" role="group" aria-label="Range">' + Object.keys(DAYS).map(function (k) { return '<button data-r="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+          '<div class="it-dates"><input type="date" aria-label="From"><span aria-hidden="true">to</span><input type="date" aria-label="To"><button aria-label="Download this chart as a spreadsheet" title="Download as a spreadsheet"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS.down + '"/></svg></button></div></div>' +
+          '<div class="it-plot"><svg height="' + H + '" role="img" aria-label="' + esc(series.map(function (s) { return s.label; }).join(', ')) + ' over time"></svg><div class="tip" hidden></div></div><svg class="it-nav" aria-hidden="true"></svg>' +
+          '<div class="legend">' + series.map(function (s, i) { return '<button data-s="' + i + '" style="--c:' + s.color + '" aria-pressed="' + s.on + '">' + s.label + '</button>'; }).join('') + '</div>' + (note ? '<p>' + note + '</p>' : '');
+        var plot = box.querySelector('.it-plot'), svg = plot.querySelector('svg'), tip = plot.querySelector('.tip'), nav = box.querySelector('.it-nav'), dates = box.querySelectorAll('.it-dates input'), L = 48, R = 8;
+        function width() { return plot.clientWidth; }
+        function f(n) { return n.toFixed(1); }
+        // the points to draw between from and to, with the neighbours just outside
+        function near(s, a, b) {
+          var p = s.points, i = 0, j = p.length;
+          while (i < p.length - 1 && p[i + 1][0] <= a) i++;
+          while (j > i + 1 && p[j - 1][0] > b) j--;
+          return p.slice(i, s.slope ? j + 1 : j).filter(function (q) { return s.slope || s.bar || q[0] <= b; });
+        }
+        function path(s, pts, x, y, end) {
+          return pts.map(function (p, i) { return !i ? 'M' + f(x(p[0])) + ' ' + f(y(p[1])) : (s.slope ? 'L' + f(x(p[0])) + ' ' : 'H' + f(x(p[0])) + 'V') + f(y(p[1])); }).join('') + (s.slope || !pts.length ? '' : 'H' + f(x(end)));
+        }
+        function draw() {
+          var w = width(); if (!w) return;
+          svg.setAttribute('viewBox', '0 0 ' + w + ' ' + H);
+          var x = function (t) { return L + (t - from) / (to - from) * (w - L - R); }, out = '<defs><clipPath id="it-clip"><rect x="' + (L - 4) + '" y="0" width="' + (w - L - R + 8) + '" height="' + H + '"/></clipPath></defs>', dots = [];
+          var on = series.filter(function (s) { return s.on; }), panes = on.map(function (s) { return s.pane; }).filter(function (p, i, a) { return a.indexOf(p) === i; }).sort(function (a) { return a === 'Count' ? 1 : -1; });
+          var line = '<line x1="' + L + '" x2="' + (w - R) + '" stroke="#353c48" ';
+          panes.forEach(function (pane, n) {
+            var top = panes.length === 1 || !n ? 24 : 212, bottom = panes.length === 1 || n ? H - 28 : 180;
+            var mine = on.filter(function (s) { return s.pane === pane; }).map(function (s) { return { s: s, pts: near(s, from, to) }; });
+            var all = mine.reduce(function (a, q) { return a.concat(q.pts.map(function (p) { return p[1]; })); }, mine.some(function (q) { return q.s.bar; }) ? [0] : []);
+            if (!all.length) return;
+            var lo = Math.min.apply(null, all), marks = m.ticks(lo, Math.max.apply(null, all), n || panes.length === 1 && H < 200 ? 2 : 4).filter(function (v) { return v >= 0; }), a = marks[0], b = marks[marks.length - 1];
+            var y = function (v) { return bottom - (v - a) / (b - a || 1) * (bottom - top); };
+            out += '<text x="0" y="' + (top - 10) + '">' + pane + '</text>' + marks.map(function (v) { return line + 'y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (L - 8) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + short.format(v) + '</text>'; }).join('');
+            out += '<g clip-path="url(#it-clip)">' + mine.map(function (q) {
+              var s = q.s;
+              if (s.bar) { var bw = Math.max(3, Math.min(20, DAY / (to - from) * (w - L - R) * 0.7)); return q.pts.map(function (p) { return '<rect x="' + f(x(p[0]) - bw / 2) + '" y="' + f(y(p[1])) + '" width="' + f(bw) + '" height="' + f(bottom - y(p[1])) + '" fill="' + s.color + '"/>'; }).join(''); }
+              if (s.slope && q.pts.length < 60) dots = dots.concat(q.pts.map(function (p) { return '<circle cx="' + f(x(p[0])) + '" cy="' + f(y(p[1])) + '" r="3.5" fill="' + s.color + '"/>'; }));
+              return '<path d="' + path(s, q.pts, x, y, to) + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"' + (s.dash ? ' stroke-dasharray="6 6"' : '') + '/>';
+            }).join('') + dots.splice(0).join('') + '</g>';
+          });
+          if (!on.length) out += '<text x="' + w / 2 + '" y="' + H / 2 + '" text-anchor="middle">Pick something below to show it</text>';
+          var span = to - from, steps = Math.max(1, Math.min(6, Math.floor((w - L) / 90), span < 2 * DAY ? 6 : Math.floor(span / DAY))), opt = span < 2 * DAY ? { hour: 'numeric', minute: '2-digit' } : span > 400 * DAY ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' };
+          for (var i = 0; i <= steps; i++) out += '<text x="' + f(x(from + span * i / steps)) + '" y="' + (H - 6) + '" text-anchor="' + (i === 0 ? 'start' : i === steps ? 'end' : 'middle') + '">' + new Date(from + span * i / steps).toLocaleString('en-US', opt) + '</text>';
+          tip.hidden = hover == null || !on.length;
+          if (!tip.hidden) {
+            var t = from + (Math.min(Math.max(hover, L), w - R) - L) / (w - L - R) * span, gap = 14;
+            on.forEach(function (s) { s.points.forEach(function (p) { var d = Math.abs(x(p[0]) - hover); if (p[0] >= from && p[0] <= to && d < gap) { gap = d; t = p[0]; } }); }); // snap to a nearby point
+            out += '<line x1="' + f(x(t)) + '" x2="' + f(x(t)) + '" y1="16" y2="' + (H - 28) + '" stroke="#9aa3b2"/>';
+            tip.innerHTML = '<div>' + new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + '</div>' + on.map(function (s) {
+              var p = s.points.filter(function (q) { return s.daily ? iso(q[0]) === iso(t) : q[0] <= t; }).pop();
+              return '<div><span style="color:' + s.color + '">' + s.label + '</span> <b>' + (p ? fmt(p[1]) : s.daily ? 'no sales' : 'not recorded') + '</b></div>';
+            }).join('');
+          }
+          svg.innerHTML = out;
+          if (!tip.hidden) tip.style.transform = 'translate(' + (x(t) + tip.offsetWidth + 16 > w ? Math.max(0, x(t) - tip.offsetWidth - 12) : x(t) + 12) + 'px,24px)';
+          // slider: the whole history, with the shown part bright
+          var nx = function (v) { return (v - first) / (now - first) * w; }, s0 = series[series.length > 2 && series[2].points.length ? 2 : 0], v = s0.points.map(function (p) { return p[1]; }), nl = Math.min.apply(null, v), nh = Math.max.apply(null, v);
+          nav.setAttribute('viewBox', '0 0 ' + w + ' ' + NAV);
+          nav.innerHTML = '<rect width="' + w + '" height="' + NAV + '" fill="#1f232b"/><path d="' + path(s0, s0.points, nx, function (k) { return NAV - 6 - (k - nl) / (nh - nl || 1) * (NAV - 14); }, now) + '" fill="none" stroke="#7f8896"/>' +
+            '<rect x="' + f(nx(from)) + '" width="' + f(nx(to) - nx(from)) + '" height="' + NAV + '" fill="#e05658" fill-opacity=".16"/>' + [nx(from), nx(to)].map(function (k) { return '<rect x="' + f(Math.min(Math.max(k - 4, 0), w - 8)) + '" y="8" width="8" height="28" rx="2" fill="#9aa3b2"/>'; }).join('');
+        }
+        function set(a, b, k) {
+          from = a; to = b;
+          box.querySelectorAll('[data-r]').forEach(function (e) { e.setAttribute('aria-pressed', e.dataset.r === k); });
+          dates[0].value = iso(from); dates[1].value = iso(to);
+          draw();
+        }
+        box.querySelector('.pl-ranges').onclick = function (e) { var k = e.target.dataset.r; if (k) set(DAYS[k] ? now - DAYS[k] * DAY : first, now, k); };
+        dates.forEach(function (d) { d.min = iso(first); d.max = iso(now); d.onchange = function () {
+          var a = new Date(dates[0].value + 'T00:00:00').getTime(), b = Math.min(now, new Date(dates[1].value + 'T00:00:00').getTime() + DAY - 1);
+          if (b > a) set(a, b); else set(from, to);
+        }; });
+        box.querySelector('.it-dates button').onclick = function () {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob(['Line,Time,Number\n' + series.map(function (s) { return s.points.map(function (p) { return s.label + ',' + new Date(p[0]).toISOString() + ',' + p[1]; }).join('\n'); }).join('\n')], { type: 'text/csv' }));
+          a.download = file + '.csv';
+          a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        };
+        box.querySelector('.legend').onclick = function (e) { var s = series[e.target.dataset.s]; if (s) { s.on = !s.on; e.target.setAttribute('aria-pressed', s.on); draw(); } };
+        svg.onpointermove = svg.onpointerdown = function (e) { hover = e.clientX - svg.getBoundingClientRect().left; draw(); };
+        svg.onpointerleave = function () { hover = null; draw(); };
+        var grab = null;
+        nav.onpointerdown = function (e) {
+          var px = e.clientX - nav.getBoundingClientRect().left, per = (now - first) / width(), a = (from - first) / per, b = (to - first) / per;
+          grab = { part: Math.abs(px - a) < 16 && px < (a + b) / 2 ? 'from' : Math.abs(px - b) < 16 ? 'to' : 'both', x: px, from: from, to: to, per: per };
+          nav.setPointerCapture(e.pointerId);
+        };
+        nav.onpointermove = function (e) {
+          if (!grab) return;
+          var by = (e.clientX - nav.getBoundingClientRect().left - grab.x) * grab.per;
+          if (grab.part === 'from') set(Math.max(first, Math.min(grab.from + by, grab.to - DAY / 2)), grab.to);
+          else if (grab.part === 'to') set(grab.from, Math.min(now, Math.max(grab.to + by, grab.from + DAY / 2)));
+          else { by = Math.max(first - grab.from, Math.min(now - grab.to, by)); set(grab.from + by, grab.to + by); }
+        };
+        nav.onpointerup = nav.onpointercancel = function () { grab = null; };
+        new ResizeObserver(draw).observe(plot);
+        set(first, now, 'All');
+      }).catch(function (e) { console.error(e); box.innerHTML = '<div class="pl-empty">The chart couldn\u2019t load. Refresh to try again</div>'; });
+    }
+
+    // Who owns an item: premium owners, everyone, and players with 2 or more copies
+    function ownerLists(box, rows, people, isPremium, premiumKnown) {
+      if (!rows) { box.innerHTML = '<p class="it-none">Roskid did not send the owners. Refresh to try again</p>'; return; }
+      var now = Date.now(), seen = function (o) { return o && people[o.id] && people[o.id].seen ? new Date(people[o.id].seen).getTime() : null; };
+      var all = rows.map(function (r) { return { o: r.owner, name: r.owner ? r.owner.name : 'Hidden', serial: r.serialNumber, seen: seen(r.owner), since: new Date(r.updated).getTime(), uaid: r.id }; });
+      var held = {};
+      all.forEach(function (r) { if (r.o) (held[r.o.id] = held[r.o.id] || { o: r.o, name: r.name, seen: r.seen, copies: 0 }).copies++; });
+      var LISTS = { premium: all.filter(function (r) { return r.o && isPremium(r.o.id); }), all: all, hoards: Object.keys(held).map(function (k) { return held[k]; }).filter(function (h) { return h.copies > 1; }) };
+      var time = function (t) { return t == null ? '\u2014' : '<time title="' + esc(new Date(t).toLocaleString()) + '">' + ago(t, now) + '</time>'; }, plain = function (v) { return v == null ? '\u2014' : v; };
+      var COLS = { name: ['Player'], serial: ['Serial', plain, 'wide'], seen: ['Last Online', time], since: ['Ownership', time], copies: ['Copies', plain], uaid: ['UAID', plain, 'wide'] };
+      var list, cols, sort, up, page = 1, size = 10, find = '';
+      box.innerHTML = '<div class="it-bar"><label>Show <select>' + [10, 25, 50, 100].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select></label><label>Search <input type="search" autocomplete="off"></label></div><div class="it-rows"></div><div class="it-bar"><span role="status"></span><nav class="lb-pg" aria-label="Pages"></nav></div>';
+      var table = box.querySelector('.it-rows'), status = box.querySelector('[role=status]'), pager = box.querySelector('nav');
+      function draw() {
+        var hits = LISTS[list].filter(function (r) { return !find || (r.name + ' ' + plain(r.serial) + ' ' + plain(r.uaid)).toLowerCase().indexOf(find) >= 0; }).sort(function (a, b) {
+          var x = a[sort], y = b[sort];
+          return x == null || y == null ? (x == null) - (y == null) : (typeof x === 'string' ? x.localeCompare(y) : x - y) * (up ? 1 : -1); // unknowns last either way
+        });
+        var pages = Math.max(1, Math.ceil(hits.length / size)); page = Math.min(page, pages);
+        var start = (page - 1) * size, shown = hits.slice(start, start + size);
+        table.innerHTML = !shown.length ? '<p class="it-none">' + (find ? 'No owner matches that search' : list === 'hoards' ? 'Nobody owns more than one' : list === 'premium' ? (premiumKnown ? 'No owner has a Roskid membership' : 'Could not load who has premium. Try again in a few minutes') : 'No owners to show') + '</p>' :
+          '<table class="skid-t"><thead><tr>' + cols.map(function (k) { return '<th class="' + (COLS[k][2] || '') + '" aria-sort="' + (k !== sort ? 'none' : up ? 'ascending' : 'descending') + '"><button data-c="' + k + '">' + COLS[k][0] + '<span aria-hidden="true">' + (k !== sort ? '' : up ? '\u25b2' : '\u25bc') + '</span></button></th>'; }).join('') + '<th class="plain">Trading</th></tr></thead><tbody>' +
+          shown.map(function (r) {
+            var pic = r.o && people[r.o.id] && people[r.o.id].avatar;
+            return '<tr>' + cols.map(function (k) {
+              return '<td class="' + (COLS[k][2] || '') + '">' + (k !== 'name' ? COLS[k][1](r[k]) : r.o ? '<a class="it-who" href="/player?id=' + Number(r.o.id) + '">' + (pic ? '<img alt="" loading="lazy" src="' + esc(pic) + '"' + IMG + '>' : '<i></i>') + esc(r.name) + '</a>' : '<span class="it-who hid" title="Roskid does not say who owns this copy">Hidden</span>') + '</td>';
+            }).join('') + '<td>' + (r.o ? '<a class="pl-btn" href="' + API + '/users/' + Number(r.o.id) + '/profile" target="_blank" rel="noopener" aria-label="Trade with ' + esc(r.name) + ' on Roskid">Trade</a>' : '') + '</td></tr>';
+          }).join('') + '</tbody></table>';
+        status.textContent = hits.length ? 'Showing ' + (start + 1) + ' to ' + (start + shown.length) + ' of ' + hits.length + (hits.length === 1 ? ' entry' : ' entries') : '';
+        pager.innerHTML = '<button data-p="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + '>Prev</button>' + pageList(page, pages).map(function (p) { return p === '...' ? '<span class="dots">\u2026</span>' : '<button data-p="' + p + '"' + (p === page ? ' class="active" aria-current="page"' : '') + '>' + p + '</button>'; }).join('') + '<button data-p="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + '>Next</button>';
+      }
+      table.onclick = function (e) {
+        var b = e.target.closest('[data-c]'); if (!b) return;
+        up = sort === b.dataset.c ? !up : b.dataset.c === 'name' || b.dataset.c === 'serial'; sort = b.dataset.c; draw();
+        table.querySelector('[data-c=' + sort + ']').focus();
+      };
+      pager.onclick = function (e) { if (e.target.dataset.p) { page = Number(e.target.dataset.p); draw(); } };
+      box.querySelector('select').onchange = function () { size = Number(this.value); page = 1; draw(); };
+      box.querySelector('input').oninput = function () { find = this.value.trim().toLowerCase(); page = 1; draw(); };
+      tabs('Owner lists', { premium: 'Premium Copies', all: 'All Copies', hoards: 'Hoards' }, box, function (k) {
+        list = k; page = 1; up = false;
+        cols = k === 'hoards' ? ['name', 'copies', 'seen'] : ['name', 'serial', 'seen', 'since', 'uaid']; sort = k === 'hoards' ? 'copies' : 'since';
+        draw();
       });
     }
 
@@ -936,7 +1189,7 @@
       'verify': renderVerify,
       'feedback': renderFeedback,
       'about': function () { staticPage('About Skidmons', 'Skidmons tracks the value of Roskid limited items \u2014 their RAP, stock and sales \u2014 pulled live from the public Roskid API. It\u2019s a community value tracker in the style of Rolimons, rebuilt for Roskid.' + DISCLAIM); },
-      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP and the last day a player was online. Items and RAP are refreshed every 5 minutes, names and last seen once a day, and daily RAP and item counts are kept for the history graph. Want your page removed? Ask through the contact page.<br><br>Feedback is saved with the username you type, if any, and only the owner can read it. Your IP address is used only to limit spam and is not saved with it. The feedback form uses Cloudflare Turnstile to check that you are human.' + DISCLAIM); },
+      'termsandprivacy': function () { staticPage('Terms &amp; Privacy', 'Skidmons shows public Roskid data for informational purposes only; values are estimates and come with no guarantee. The site has no accounts and sets no tracking cookies. Use it at your own risk.<br><br>Player and item pages show what Roskid already makes public: usernames, earlier usernames, avatars, collectibles, RAP, when a player was last online and whether they have a Roskid membership. Items, RAP and last online are refreshed every 5 minutes, memberships about every half hour, names and the last seen day on player pages once a day. Daily RAP and item counts are kept for the history graphs. Want your page removed? Ask through the contact page.<br><br>Feedback is saved with the username you type, if any, and only the owner can read it. Your IP address is used only to limit spam and is not saved with it. The feedback form uses Cloudflare Turnstile to check that you are human.' + DISCLAIM); },
       'contact': function () { staticPage('Contact', 'Questions or corrections about Skidmons? Send them on the <a href="/feedback">feedback page</a>, or reach out through the Roskid community Discord. Replies are best-effort.' + DISCLAIM); },
       // catalog dropdown subcategories that map to data we actually have
       'roblox-limited-2': function () { renderGrid('Roskid Limiteds 2.0', 'All tracked Roskid limiteds.'); },

@@ -109,7 +109,7 @@ for (let i = 0; i < known.length; i += CHUNK) {
 
 // items.json: every limited anyone publicly owns, highest RAP first.
 const items = new Map();
-for (const u of known) for (const i of u.items || []) if (!items.has(i.assetId)) items.set(i.assetId, { id: i.assetId, name: i.name, rap: i.recentAveragePrice });
+for (const u of known) for (const i of u.items || []) if (!items.has(i.assetId)) items.set(i.assetId, { id: i.assetId, name: i.name, rap: i.recentAveragePrice, type: i.assetTypeId });
 assert.ok(items.size > 0, 'no items found, keeping yesterday\'s files');
 writeFileSync('items.json', JSON.stringify([...items.values()].sort((a, b) => (b.rap || 0) - (a.rap || 0))));
 
