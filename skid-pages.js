@@ -906,6 +906,7 @@
         var first = Math.min(now - DAY, Math.min.apply(null, series.map(function (s) { return s.points[0][0]; }))), from = first, to = now, hover = null;
         var short = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }), iso = function (t) { return new Date(t).toLocaleDateString('en-CA'); };
         series.forEach(function (s) { s.on = !s.off; });
+        if (!series.some(function (s) { return s.on; })) series[0].on = true;
         box.innerHTML = '<div class="it-tools"><div class="pl-ranges" role="group" aria-label="Range">' + Object.keys(DAYS).map(function (k) { return '<button data-r="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
           '<div class="it-dates"><input type="date" aria-label="From"><span aria-hidden="true">to</span><input type="date" aria-label="To"><button aria-label="Download this chart as a spreadsheet" title="Download as a spreadsheet"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS.down + '"/></svg></button></div></div>' +
           '<div class="it-plot"><svg height="' + H + '" role="img" aria-label="' + esc(series.map(function (s) { return s.label; }).join(', ')) + ' over time"></svg><div class="tip" hidden></div></div><svg class="it-nav" aria-hidden="true"></svg>' +
@@ -934,9 +935,12 @@
             var mine = on.filter(function (s) { return s.pane === pane; }).map(function (s) { return { s: s, pts: near(s, from, to) }; });
             var all = mine.reduce(function (a, q) { return a.concat(q.pts.map(function (p) { return p[1]; })); }, mine.some(function (q) { return q.s.bar; }) ? [0] : []);
             if (!all.length) return;
-            var lo = Math.min.apply(null, all), marks = m.ticks(lo, Math.max.apply(null, all), n || panes.length === 1 && H < 200 ? 2 : 4).filter(function (v) { return v >= 0; }), a = marks[0], b = marks[marks.length - 1];
+            var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
+            if (lo === hi) { lo *= 0.8; hi *= 1.2; } // a flat line sits mid-chart
+            var marks = m.ticks(lo, hi, n || panes.length === 1 && H < 200 ? 2 : 4).filter(function (v) { return v >= 0; }), a = marks[0], b = marks[marks.length - 1];
+            var said = marks.map(short.format), label = said.some(function (v, i) { return said.indexOf(v) !== i; }) ? fmt : short.format; // full numbers when the short ones repeat
             var y = function (v) { return bottom - (v - a) / (b - a || 1) * (bottom - top); };
-            out += '<text x="0" y="' + (top - 10) + '">' + pane + '</text>' + marks.map(function (v) { return line + 'y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (L - 8) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + short.format(v) + '</text>'; }).join('');
+            out += '<text x="0" y="' + (top - 10) + '">' + pane + '</text>' + marks.map(function (v) { return line + 'y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (L - 8) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + label(v) + '</text>'; }).join('');
             out += '<g clip-path="url(#it-clip)">' + mine.map(function (q) {
               var s = q.s;
               if (s.bar) { var bw = Math.max(3, Math.min(20, DAY / (to - from) * (w - L - R) * 0.7)); return q.pts.map(function (p) { return '<rect x="' + f(x(p[0]) - bw / 2) + '" y="' + f(y(p[1])) + '" width="' + f(bw) + '" height="' + f(bottom - y(p[1])) + '" fill="' + s.color + '"/>'; }).join(''); }
