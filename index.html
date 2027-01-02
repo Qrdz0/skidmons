@@ -28,7 +28,7 @@
   <meta content="summary_large_image" name="twitter:card"/>
   <!-- /embed -->
   <script src="/skid-values.js?v=c75456e8"></script>
-  <script src="/skid-search.js?v=37e41c43"></script>
+  <script src="/skid-search.js?v=3eef95fb"></script>
   <title>
    Skidmons | Roskid Trading Website
   </title>
@@ -8763,8 +8763,7 @@ function end_date_to_countdown_data(end_date) {
     +"#skid_home_items .sh_card:hover{border-color:#d9383a}"
     +"#skid_home_items .sh_thumb{width:100%;aspect-ratio:1/1;object-fit:contain;display:block;margin-bottom:6px}"
     +"#skid_home_items .sh_name{color:#e6e9ec;font-size:13px;font-weight:600;line-height:1.3;min-height:34px}"
-    +"#skid_home_items .sh_rap{color:#e05658;font-size:15px;font-weight:700;margin-top:6px}"
-    +"#skid_home_items .sh_rap:before{content:\"R$ \";font-weight:400;opacity:.7}";
+    +"#skid_home_items .sh_rap{color:#e05658;font-size:15px;font-weight:700;margin-top:6px}";
   var s=document.createElement('style');s.id='skidmons-strip';s.textContent=css;document.head.appendChild(s);
   // Item values from the owner panel; an item without one is worth its RAP. Same rule as skid-pages.js.
   var VALUES={},TAGS={},SNAPSHOT=[];
@@ -8776,7 +8775,7 @@ function end_date_to_countdown_data(end_date) {
     var tags=['rare','projected'].filter(function(t){return (TAGS[d.id]||[]).indexOf(t)>=0;}),tg=document.createElement('span');tg.className='sk-tags';
     tags.forEach(function(t){var s=document.createElement('span');s.className='sk-tag '+t;s.textContent=t.toUpperCase();tg.appendChild(s);c.className+=' is-'+t;});if(tags.length)c.appendChild(tg);
     var n=document.createElement('div');n.className='sh_name';n.textContent=d.name;
-    var p=document.createElement('div');p.className='sh_rap';p.textContent=worth(d).toLocaleString();
+    var p=document.createElement('div');p.className='sh_rap rbx';p.textContent=worth(d).toLocaleString();
     c.appendChild(n);c.appendChild(p);g.appendChild(c);}); }
   // Live-build the limited list from public inventories (users 1..60), same as the catalog.
   function homeScan(){ var ids=[],i; for(i=1;i<=60;i++)ids.push(i);

@@ -92,7 +92,9 @@ function row(item) {
   const img = Object.assign(new Image(), { alt: '', loading: 'lazy', width: 48, height: 48, src: `https://www.roskid.xyz/asset-thumbnail/image?assetId=${Number(item.id)}&width=150&height=150&format=png` });
   const text = document.createElement('div');
   const name = Object.assign(document.createElement('strong'), { textContent: item.name || `Item ${item.id}` });
-  text.append(name, Object.assign(document.createElement('small'), { textContent: `RAP ${fmt(item.rap)}` }));
+  const rap = Object.assign(document.createElement('small'), { textContent: 'RAP ' });
+  rap.append(Object.assign(document.createElement('span'), { className: 'rbx', textContent: fmt(item.rap) }));
+  text.append(name, rap);
   const saved = values.saved[item.id] ?? null;
   const input = Object.assign(document.createElement('input'), { inputMode: 'numeric', autocomplete: 'off', placeholder: fmt(item.rap), ariaLabel: `Value of ${name.textContent}` });
   const current = values.edits.has(item.id) ? values.edits.get(item.id) : saved;

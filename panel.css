@@ -46,3 +46,4 @@ button:disabled { opacity: .5; cursor: default; }
 #messages li { padding: 12px 0; border-top: 1px solid #353c48; }
 #messages small { color: #9aa3b2; }
 #messages p { margin: 4px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rbx{white-space:nowrap}.rbx::before{content:"";display:inline-block;width:.9em;height:1em;margin-right:.3em;vertical-align:-.13em;background:currentColor;-webkit-mask:url(/robux.svg) center/contain no-repeat;mask:url(/robux.svg) center/contain no-repeat}

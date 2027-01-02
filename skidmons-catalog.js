@@ -102,8 +102,8 @@
           '<img class="thumb" loading="lazy" alt="" src="' + API + '/asset-thumbnail/image?assetId=' + d.id + '&width=150&height=150&format=png" onerror="this.style.visibility=\'hidden\'">' +
           '<div class="b">' +
           '<div class="n" title="' + (d.name || '') + '">' + (d.name || d.id) + '</div>' +
-          '<div class="p">' + fmt(d.value) + '</div>' +
-          '<div class="rap">RAP ' + fmt(d.rap) + '</div></div></div>';
+          '<div class="p rbx">' + fmt(d.value) + '</div>' +
+          '<div class="rap">RAP <span class="rbx">' + fmt(d.rap) + '</span></div></div></div>';
       }).join('') + '</div>';
     }
 

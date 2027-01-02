@@ -18,7 +18,7 @@ export function ticks(min, max, target = 4) {
   return out;
 }
 
-// units: axis titles, plus overlap: true when Value and RAP are the same numbers, so both lines stay visible.
+// units: axis titles, icon: an 860x860 SVG path drawn instead of the left title, plus overlap: true when Value and RAP are the same numbers, so both lines stay visible.
 // points: [{ t, value, rap, collectibles }] oldest first. Lines are stepped because a value holds until the next change.
 export function historyChart(points, units = { left: 'Shards', right: 'Skidmons' }) {
   const canvas = el('canvas', { role: 'img', 'aria-label': 'Value, RAP and collectibles over time. Open History for the same numbers as a table' });
@@ -82,7 +82,7 @@ export function historyChart(points, units = { left: 'Shards', right: 'Skidmons'
     }
 
     g.textAlign = 'left';
-    g.fillText(left ? units.left : units.right, 0, 8);
+    if (left && units.icon) { g.save(); g.scale(0.0165, 0.0165); g.fill(new Path2D(units.icon), 'evenodd'); g.restore(); } else g.fillText(left ? units.left : units.right, 0, 8);
     if (left && right) { g.textAlign = 'right'; g.fillText(units.right, width, 8); }
 
     const steps = Math.max(1, Math.min(5, Math.floor((box.right - box.left) / 110), span < 2 * 864e5 ? 5 : Math.floor(span / 864e5))); // never the same day twice
@@ -123,7 +123,7 @@ export function historyChart(points, units = { left: 'Shards', right: 'Skidmons'
       g.fillStyle = s.color;
       g.beginPath(); g.arc(at, (s.right ? right : left).y(p[s.key]), 4, 0, 7); g.fill();
     }
-    tip.replaceChildren(el('div', { class: 'meta' }, day(new Date(t))), ...on.map((s) => el('div', { class: 'num' }, `${s.label}: ${p[s.key] === null ? 'not recorded' : fmt(p[s.key])}`)));
+    tip.replaceChildren(el('div', { class: 'meta' }, day(new Date(t))), ...on.map((s) => el('div', { class: 'num' }, `${s.label}: `, el('span', { class: units.icon && !s.right && p[s.key] !== null && 'rbx' }, p[s.key] === null ? 'not recorded' : fmt(p[s.key])))));
     tip.style.transform = `translate(${at + tip.offsetWidth + 16 > width ? at - tip.offsetWidth - 12 : at + 12}px, 16px)`;
   }
 

@@ -4,6 +4,8 @@
   function json(url) { return fetch(url, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function fmt(n) { return Number(n || 0).toLocaleString(); }
+  // the Robux icon in front of an amount, used by every script on the page
+  document.head.append(el('style', '', '.rbx{white-space:nowrap}.rbx::before{content:"";display:inline-block;width:.9em;height:1em;margin-right:.3em;vertical-align:-.13em;background:currentColor;-webkit-mask:url(/robux.svg) center/contain no-repeat;mask:url(/robux.svg) center/contain no-repeat}'));
   // names that start with the search first, then the closest in length
   function match(list, q) {
     q = q.trim().toLowerCase();
@@ -26,7 +28,7 @@
       icon.title = t[1]; icon.setAttribute('role', 'img'); icon.setAttribute('aria-label', t[1]); tags.append(icon);
     });
     a.children[1].append(tags);
-    [['RAP', d.rap], ['Value', d.value]].forEach(function (s) { var row = el('div', 'skid_search_stat'); row.append(el('span', '', s[0]), el('b', '', fmt(s[1]))); a.append(row); });
+    [['RAP', d.rap], ['Value', d.value]].forEach(function (s) { var row = el('div', 'skid_search_stat'); row.append(el('span', '', s[0]), el('b', 'rbx', fmt(s[1]))); a.append(row); });
     return a;
   }
   function playerCard(p) { var a = card('/player?id=' + p.id, p.name, faces[p.id]); a.dataset.id = p.id; return a; }

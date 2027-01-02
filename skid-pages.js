@@ -10,6 +10,7 @@
   var SCAN = 60;                      // shortcut: scans users 1..SCAN; misses items/players held only by higher ids
 
   function fmt(n) { return n == null ? '\u2014' : Number(n).toLocaleString(); }
+  function rbx(n) { return n == null ? fmt(n) : '<data class="rbx" value="' + Number(n) + '">' + fmt(n) + '</data>'; } // an amount with the Robux icon, styled in skid-search.js. <data>, so styles for span leave it alone
   // Item values set in the owner panel (/panel), by asset id. An item without one is worth its RAP.
   var VALUES = {};
   function valueOf(id, rap) { return VALUES[id] == null ? Number(rap) || 0 : VALUES[id]; }
@@ -381,7 +382,7 @@
         main.innerHTML = header(title, sub) + (list.length
           ? '<div class="skid-g">' + list.map(function (d) {
               return '<a class="skid-c' + tagClass(d.id) + '" href="/item?id=' + d.id + '">' + cardTags(d.id) + '<img class="thumb" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' +
-                '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + fmt(d.value) + '</div><div class="rap">RAP ' + fmt(d.rap) + '</div></div></a>';
+                '<div class="b"><div class="n" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div><div class="p">' + rbx(d.value) + '</div><div class="rap">RAP ' + rbx(d.rap) + '</div></div></a>';
             }).join('') + '</div>'
           : '<div class="skid-box"><h2>Nothing here yet</h2><div class="skid-muted">No Roskid limiteds fit this page right now.</div></div>');
       });
@@ -396,7 +397,7 @@
           main.innerHTML = header(title, sub) +
             '<table class="skid-t"><thead><tr><th>#</th><th data-k="name">Item</th><th class="num" data-k="value">Value</th><th class="num" data-k="rap">RAP</th></tr></thead><tbody>' +
             rows.map(function (d, i) {
-              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' ' + tagHtml(d.id) + '</td><td class="num">' + fmt(d.value) + '</td><td class="num">' + fmt(d.rap) + '</td></tr>';
+              return '<tr class="lnk" onclick="location.href=\'/item?id=' + d.id + '\'"><td class="rank">' + (i + 1) + '</td><td><img class="img" loading="lazy" alt="" src="' + thumb(d.id) + '"' + IMG + '>' + esc(d.name || d.id) + ' ' + tagHtml(d.id) + '</td><td class="num">' + rbx(d.value) + '</td><td class="num">' + rbx(d.rap) + '</td></tr>';
             }).join('') + '</tbody></table>';
           main.querySelectorAll('th[data-k]').forEach(function (th) { th.onclick = function () { var k = th.dataset.k; if (k === key) dir = -dir; else { key = k; dir = 1; } draw(); }; });
         }
@@ -418,8 +419,8 @@
             '<div class="lb-h"><span style="overflow:hidden;text-overflow:ellipsis">' + esc(p.name) + '</span>' + (p.verified ? '<img class="vb" src="/badge-icons/verified.svg" alt="Verified">' : '') + '</div>' +
             '<div class="lb-av"><img alt="" loading="lazy" src="' + esc(p.avatar || '') + '"' + IMG + '></div>' +
             '<div class="lb-s"><div class="lb-row"><span>Rank</span><b>#' + rank + '</b></div>' +
-            '<div class="lb-row"><span>Value</span><b class="v">R$ ' + fmt(p.value == null ? p.rap : p.value) + '</b></div>' +
-            '<div class="lb-row"><span>RAP</span><b class="r">R$ ' + fmt(p.rap) + '</b></div></div></a>';
+            '<div class="lb-row"><span>Value</span><b class="v">' + rbx(p.value == null ? p.rap : p.value) + '</b></div>' +
+            '<div class="lb-row"><span>RAP</span><b class="r">' + rbx(p.rap) + '</b></div></div></a>';
         }
         function draw() {
           var start = (page - 1) * per, slice = players.slice(start, start + per);
@@ -541,10 +542,11 @@
           '<p style="margin:0 0 20px"><a class="pl-btn" href="/players">Find your profile</a></p>' +
           '<div class="bd-g">' + Object.keys(groups).map(function (k) {
             return '<section class="pl-p"><h2>' + BADGE_HELP[k][0] + '</h2><p class="skid-muted" style="margin:4px 0 8px">' + BADGE_HELP[k][1] + '</p><ul class="bd-l">' +
-              groups[k].map(function (b) { return '<li>' + pill(b, true) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul></section>';
+              groups[k].map(function (b) { return '<li>' + pill(b, true) + '<span>' + needHtml(b) + '</span></li>'; }).join('') + '</ul></section>';
           }).join('') + '</div>';
       });
     }
+    function needHtml(b) { return esc(b.need).replace(/R\$ ([\d.,]+)/, '<span class="rbx">$1</span>'); }
     function pill(b, on) {
       if (b.icon) return '<img class="pl-bi' + (on ? '' : ' off') + '" src="/badge-icons/' + b.icon + '.svg" width="80" height="80" title="' + esc(b.need) + '" alt="' + esc(b.kind === 'Skidmons' ? b.label : b.kind === 'Verified' ? 'Verified' : b.kind + ' ' + b.label) + '">';
       return '<div class="pl-b' + (on ? '' : ' off') + '" title="' + esc(b.need) + '">' + // the rarest item has no drawn icon yet
@@ -601,7 +603,7 @@
         items.sort(function (a, b) { return b.value - a.value; });
 
         function tile(label, value, small) { return '<div><dt>' + label + '</dt><dd' + (small ? ' class="small"' : '') + '>' + value + '</dd></div>'; }
-        var worth = function (n) { return hidden && !n ? 'Private' : fmt(n); };
+        var worth = function (n) { return hidden && !n ? 'Private' : rbx(n); };
         document.title = name + ' | Skidmons';
         main.innerHTML =
           '<div class="pl-top"><div><h1>' + esc(name) + tick(verified) + '</h1><p class="sub">Skidmons Player Profile' + (who.u && who.u !== name ? ' \u00b7 @' + esc(who.u) : '') + '</p></div>' +
@@ -619,18 +621,18 @@
           (items.length ? '<div class="skid-g">' + items.map(function (i) {
             var serials = i.serials.sort(function (a, b) { return a - b; }), more = serials.length > 3 ? ' and ' + (serials.length - 3) + ' more' : '';
             return '<a class="skid-c pl-i' + tagClass(i.id) + '" href="/item?id=' + i.id + '">' + cardTags(i.id) + '<img class="thumb" loading="lazy" alt="" src="' + thumb(i.id) + '"' + IMG + '><div class="b"><div class="n" title="' + esc(i.name) + '">' + esc(i.name || i.id) + '</div>' +
-              '<div class="v">Value ' + fmt(i.value) + '</div><div class="p">RAP ' + fmt(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
+              '<div class="v">Value ' + rbx(i.value) + '</div><div class="p">RAP ' + rbx(i.rap) + '</div><small>' + (i.n === 1 ? '1 copy' : i.n + ' copies') + (serials.length ? ', #' + serials.slice(0, 3).join(', #') + more : '') + '</small></div></a>';
           }).join('') + '</div>' : '<p class="skid-muted">' + (hidden ? 'This player keeps their inventory private on Roskid' : 'No collectibles yet') + '</p>') +
           '<p class="sub" style="margin-top:20px">Value is set by Skidmons. Items without a set value count at their RAP. Last seen, names and the graph update once a day.</p>';
 
         main.querySelector('[data-open=badges]').onclick = function () {
           var list = function (on) { return all.filter(function (b) { return b.on === on; }); };
-          var part = function (title, l) { return '<h3>' + title + ', ' + l.length + '</h3><ul>' + l.map(function (b) { return '<li>' + pill(b, b.on) + '<span>' + esc(b.need) + '</span></li>'; }).join('') + '</ul>'; };
+          var part = function (title, l) { return '<h3>' + title + ', ' + l.length + '</h3><ul>' + l.map(function (b) { return '<li>' + pill(b, b.on) + '<span>' + needHtml(b) + '</span></li>'; }).join('') + '</ul>'; };
           dialog('Badges', part('Earned', list(true)) + part('Locked', list(false)));
         };
         main.querySelector('[data-open=history]').onclick = function () {
           dialog(name + '\u2019s history', rows.length ? '<table class="skid-t"><thead><tr><th>Day</th><th class="num">Value</th><th class="num">RAP</th><th class="num">Items</th></tr></thead><tbody>' + rows.slice().reverse().map(function (h) {
-            return '<tr><td>' + utcDay(new Date(h[0] + 'T00:00:00Z')) + '</td><td class="num">' + fmt(h[3] == null ? h[1] : h[3]) + '</td><td class="num">' + fmt(h[1]) + '</td><td class="num">' + fmt(h[2]) + '</td></tr>';
+            return '<tr><td>' + utcDay(new Date(h[0] + 'T00:00:00Z')) + '</td><td class="num">' + rbx(h[3] == null ? h[1] : h[3]) + '</td><td class="num">' + rbx(h[1]) + '</td><td class="num">' + fmt(h[2]) + '</td></tr>';
           }).join('') + '</tbody></table>' : '<p class="skid-muted">No history yet</p>');
         };
         drawHistory(document.getElementById('pl-graph'), rows, { value: value, rap: rap, collectibles: hidden ? null : coll.length }, hidden);
@@ -647,7 +649,7 @@
         var now = Date.now();
         var points = rows.map(function (h) { return { t: Math.min(new Date(h[0] + 'T00:00:00').getTime(), now - 1), value: h[3] == null ? h[1] : h[3], rap: h[1], collectibles: h[2] }; });
         points.push({ t: now, value: live.value, rap: live.rap, collectibles: live.collectibles });
-        var chart = m.historyChart(points, { left: 'R$', right: 'Items', overlap: points.some(function (p) { return p.value === p.rap; }) });
+        var chart = m.historyChart(points, { left: 'R$', right: 'Items', icon: ROBUX, overlap: points.some(function (p) { return p.value === p.rap; }) });
         var DAYS = { '1w': 7, '1m': 30, '3m': 91, All: 0 }, d = function (t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
         box.innerHTML = '<div class="pl-gh"><div class="pl-ranges" role="group" aria-label="Range">' + Object.keys(DAYS).map(function (k) { return '<button data-r="' + k + '">' + k + '</button>'; }).join('') + '</div><span class="pl-when"></span></div>';
         box.append(chart.plot, chart.legend);
@@ -675,8 +677,8 @@
         body.innerHTML = list.map(function (d) {
           var g = tradeGain(d.recentAveragePrice, d.price), when = new Date(d.soldAt);
           return '<tr><td><a class="lnk" href="/item?id=' + Number(d.assetId) + '"><img class="img" loading="lazy" alt="" src="' + thumb(Number(d.assetId)) + '"' + IMG + '>' + esc(d.name || 'Item ' + d.assetId) + '</a> ' + tagHtml(d.assetId) + '</td>' +
-            '<td class="num"><b>' + fmt(d.price) + '</b>' + (g.pct ? '<small class="' + (g.by > 0 ? 'up' : 'down') + '">' + g.pct + '% ' + (g.by > 0 ? 'over' : 'under') + ' RAP</small>' : '') + '</td>' +
-            '<td class="num">' + fmt(d.recentAveragePrice) + '</td><td class="num"><time datetime="' + esc(d.soldAt) + '" title="' + esc(when.toLocaleString()) + '">' + ago(when, Date.now()) + '</time></td></tr>';
+            '<td class="num"><b>' + rbx(d.price) + '</b>' + (g.pct ? '<small class="' + (g.by > 0 ? 'up' : 'down') + '">' + g.pct + '% ' + (g.by > 0 ? 'over' : 'under') + ' RAP</small>' : '') + '</td>' +
+            '<td class="num">' + rbx(d.recentAveragePrice) + '</td><td class="num"><time datetime="' + esc(d.soldAt) + '" title="' + esc(when.toLocaleString()) + '">' + ago(when, Date.now()) + '</time></td></tr>';
         }).join('');
         status.textContent = list.length ? '' : 'No sales yet';
         if (only && list.length) main.querySelector('h1').textContent = 'Sales of ' + list[0].name;
@@ -700,7 +702,7 @@
       main.innerHTML = header('Trade Calculator', 'Click an empty slot, then click an item to put it there. Click an item in a slot to take it out.') +
         '<div class="tc-box"><div class="tc-wrap">' + [['L', 'Offer', 'What you give'], ['R', 'Request', 'What you get']].map(function (s) {
           return '<section class="tc-side" data-s="' + s[0] + '" aria-label="' + s[1] + '"><h2>' + s[1] + ' <small>' + s[2] + '</small></h2><div class="tc-slots"></div>' +
-            '<label class="tc-rs">R$ <input inputmode="numeric" maxlength="15" autocomplete="off" placeholder="0" aria-label="R$ in ' + s[1] + '"></label>' +
+            '<label class="tc-rs"><span class="rbx"></span><input inputmode="numeric" maxlength="15" autocomplete="off" placeholder="0" aria-label="Robux in ' + s[1] + '"></label>' +
             '<dl><dt>Value</dt><dd class="v"></dd><dt>RAP</dt><dd class="r"></dd></dl></section>';
         }).join('') + '</div><p class="tc-diff" role="status"></p></div>' +
         '<div class="tc-box" id="tc-pick"><div class="tc-bar"><div class="tc-q"><input id="tc-q" type="text" aria-label="Search items" autocomplete="off" spellcheck="false" placeholder="Search items"><button aria-label="Clear search" hidden>\u00d7</button></div>' +
@@ -721,17 +723,17 @@
       function nextFree(s, i) { for (var k = 0; k < slots[s].length; k++) { var at = (i + k) % slots[s].length; if (!slots[s][at]) return { s: s, i: at }; } return null; }
       function resize() { ['L', 'R'].forEach(function (s) { var kept = filled(s); slots[s] = Array.from({ length: +max.value }, function (_, i) { return kept[i] || null; }); }); active = nextFree(active ? active.s : 'L', 0); }
       function totals() {
-        ['L', 'R'].forEach(function (s) { box[s].querySelector('.v').textContent = fmt(sum(s, 'value')); box[s].querySelector('.r').textContent = fmt(sum(s, 'rap')); });
+        ['L', 'R'].forEach(function (s) { box[s].querySelector('.v').innerHTML = rbx(sum(s, 'value')); box[s].querySelector('.r').innerHTML = rbx(sum(s, 'rap')); });
         var any = sum('L', 'value') || sum('R', 'value') || filled('L').length || filled('R').length;
-        main.querySelector('.tc-diff').innerHTML = !any ? 'Add items or R$ to see what you gain or lose' : ['value', 'rap'].map(function (key) {
+        main.querySelector('.tc-diff').innerHTML = !any ? 'Add items or Robux to see what you gain or lose' : ['value', 'rap'].map(function (key) {
           var d = tradeGain(sum('L', key), sum('R', key)), label = key === 'rap' ? 'RAP' : 'Value';
-          return '<span class="' + (d.by > 0 ? 'up' : d.by < 0 ? 'down' : '') + '">' + label + ': ' + (d.by ? 'you ' + (d.by > 0 ? 'gain ' : 'lose ') + fmt(Math.abs(d.by)) + (d.pct == null ? '' : ' (' + d.pct + '%)') : 'even') + '</span>';
+          return '<span class="' + (d.by > 0 ? 'up' : d.by < 0 ? 'down' : '') + '">' + label + ': ' + (d.by ? 'you ' + (d.by > 0 ? 'gain ' : 'lose ') + rbx(Math.abs(d.by)) + (d.pct == null ? '' : ' (' + d.pct + '%)') : 'even') + '</span>';
         }).join('');
       }
       function draw() {
         ['L', 'R'].forEach(function (s) {
           box[s].querySelector('.tc-slots').innerHTML = slots[s].map(function (d, i) {
-            if (d) return '<button data-i="' + i + '" class="on" title="' + esc(nameOf(d)) + '" aria-label="Remove ' + esc(nameOf(d)) + ' from ' + NAME[s] + '"><img alt="" src="' + thumb(d.id) + '"' + IMG + '><b>' + fmt(d.value) + '</b><i aria-hidden="true">\u00d7</i></button>';
+            if (d) return '<button data-i="' + i + '" class="on" title="' + esc(nameOf(d)) + '" aria-label="Remove ' + esc(nameOf(d)) + ' from ' + NAME[s] + '"><img alt="" src="' + thumb(d.id) + '"' + IMG + '><b>' + rbx(d.value) + '</b><i aria-hidden="true">\u00d7</i></button>';
             var here = !!active && active.s === s && active.i === i;
             return '<button data-i="' + i + '" aria-pressed="' + here + '" aria-label="' + NAME[s] + ' slot ' + (i + 1) + ', empty">' + (here ? '<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' : '') + '</button>';
           }).join('');
@@ -746,7 +748,7 @@
         clear.hidden = !q.value;
         grid.innerHTML = shown.map(function (d) {
           return '<button class="tc-i" data-id="' + d.id + '"><strong>' + esc(nameOf(d)) + '</strong><span class="pic"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '>' + cardTags(d.id) + '</span>' +
-            '<span class="n">RAP <b>' + fmt(d.rap) + '</b></span><span class="n v">Value <b>' + fmt(d.value) + '</b></span></button>';
+            '<span class="n">RAP <b>' + rbx(d.rap) + '</b></span><span class="n v">Value <b>' + rbx(d.value) + '</b></span></button>';
         }).join('');
         say(shown.length ? shown.length + (shown.length === 1 ? ' item' : ' items') : 'No item matches that search');
       }
@@ -784,11 +786,12 @@
       });
     }
 
+    var ROBUX = 'M345 47Q430-3 515 47L710 165C760 196 787 248 787 300V559C787 611 760 663 710 694L515 812Q430 862 345 812L150 694C100 663 73 611 73 559V300C73 248 100 196 150 165ZM385 105L190 223C157 243 142 272 142 310V549C142 587 157 616 190 636L385 754Q430 782 475 754L670 636C703 616 718 587 718 549V310C718 272 703 243 670 223L475 105Q430 77 385 105ZM390 200Q430 178 470 200L592 274C625 294 644 325 644 365V495C644 535 625 566 592 586L470 660Q430 682 390 660L268 586C235 566 216 535 216 495V365C216 325 235 294 268 274ZM357 357V503H503V357Z'; // robux.svg, for the charts
     var ICONS = { // 24px line icons
       box: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9', tag: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01', copies: 'M9 9h11v11H9zM5 15H4V4h11v1',
       star: 'M12 3l2.7 5.7 6.3.8-4.6 4.3 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z', bars: 'M5 20v-6M12 20V9M19 20V4', line: 'M3 17l6-6 4 4 8-9M15 6h6v6', hoard: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
       pulse: 'M22 12h-4l-3 8L9 4l-3 8H2', gem: 'M7 4h10l4 5-9 11L3 9zM3 9h18', person: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
-      coin: 'M12 2l8.700 5v10L12 22l-8.700-5V7zM12 8l3.500 2v4L12 16l-3.500-2v-4z', hash: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', down: 'M12 4v11M7 11l5 5 5-5M5 20h14'
+      hash: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18', down: 'M12 4v11M7 11l5 5 5-5M5 20h14'
     };
     function icon(name) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ICONS[name] + '"/></svg>'; }
     // Every page of a Roskid list, up to 1,000 rows
@@ -847,8 +850,9 @@
         var perDay = dailySales(sales), trend = trendOf(rap ? raps : [], now), demand = !c || !r[4] ? null : sales.length ? demandOf(month, c.available) : 'None';
         var when = function (t) { return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); };
         var pct = function (n) { return n.toFixed(1) + '%'; }, known = function (n) { return n == null ? '\u2014' : typeof n === 'number' ? fmt(n) : n; };
+        function robux(n) { return typeof n === 'number' ? { robux: n } : n; } // fact() draws these with the icon
         var gain = best && value ? tradeGain(value, best) : null;
-        function fact(ic, label, v, why) { return '<div' + (why ? ' title="' + why + '"' : '') + '>' + (ic ? icon(ic) : '') + '<div><dt>' + label + '</dt><dd>' + esc(known(v)) + '</dd></div></div>'; }
+        function fact(ic, label, v, why) { return '<div' + (why ? ' title="' + why + '"' : '') + '>' + (ic ? icon(ic) : '') + '<div><dt>' + label + '</dt><dd>' + (v && v.robux != null ? rbx(v.robux) : esc(known(v))) + '</dd></div></div>'; }
         function stat(label, v, why) { return '<div' + (why ? ' title="' + why + '"' : '') + '><dt>' + label + '</dt><dd>' + esc(known(v)) + '</dd></div>'; }
         var short = acronym(name), tags = tagList(id);
 
@@ -858,7 +862,7 @@
           tags.map(function (t) { return t === 'rare' ? '<span class="it-rare"><span class="sk-tag rare"></span>Rare</span>' : '<span class="sk-tag projected" title="The price looks pushed up. Check it before you trade">PROJECTED</span>'; }).join('') + '</h1><p class="sub">Roskid Limited</p></div>' +
           '<div class="pl-acts"><a class="pl-btn" href="/trades">Trade Ads</a><a class="pl-btn" href="/marketactivity?item=' + id + '">Sales</a><button class="pl-btn" data-go="value">Value Changes</button><a class="pl-btn" href="' + API + '/catalog/' + id + '/' + slug(name) + '" target="_blank" rel="noopener">View on Roskid</a></div></div>' +
           '<section class="it-box it-main" aria-label="Item details"><div class="it-pic"><img alt="" src="' + thumb(id).replace(/=150/g, '=420') + '"' + IMG + '><span class="it-lim">LIMITED' + (unique ? '<b>U</b>' : '') + '</span></div><div><dl class="it-facts"></dl></div></section>' +
-          '<dl class="it-4">' + fact('coin', 'Best Price', r[2] ? best || 'Not for sale' : null) + fact('line', 'RAP', rap) + fact('gem', 'Value', value) + fact('person', 'Demand', demand, 'Copies sold in the last 30 days against copies available') + '</dl>' +
+          '<dl class="it-4">' + fact('tag', 'Best Price', r[2] ? robux(best) || 'Not for sale' : null) + fact('line', 'RAP', robux(rap)) + fact('gem', 'Value', robux(value)) + fact('person', 'Demand', demand, 'Copies sold in the last 30 days against copies available') + '</dl>' +
           '<h2 class="it-h" id="charts">Charts</h2><section class="it-box" aria-label="Charts"><div class="it-chart"></div></section>' +
           '<h2 class="it-h">Ownership</h2><dl class="it-8">' + stat('Total Copies', c && c.copies) + stat('Available Copies', c && c.available, 'Copies with an owner Roskid shows') + stat('Premium Copies', c && c.premium, 'Copies owned by players with a Roskid membership') +
           stat('Hidden Copies', c && c.copies - c.available, 'Roskid does not say who owns these') + stat('Owners', c && c.owners) + stat('Premium Owners', c && c.premiumOwners) + stat('Hoarded Copies', c && c.hoarded, 'Copies held by players who own 2 or more') + stat('Percent Hoarded', c && pct(hoardPct)) + '</dl>' +
@@ -867,13 +871,13 @@
 
         var FACTS = {
           overview: fact('box', 'Type', item && item.type ? item.type.replace(/([a-z])([A-Z])/g, '$1 $2') : null) + fact('tag', 'Acronym', short || 'None') +
-            fact('copies', 'Available Copies', c && c.available) + fact('line', 'RAP After Sale', best ? Math.round(rapAfter(rap, best)) : null, 'RAP if someone buys it at the best price') +
+            fact('copies', 'Available Copies', c && c.available) + fact('line', 'RAP After Sale', best ? robux(Math.round(rapAfter(rap, best))) : null, 'RAP if someone buys it at the best price') +
             fact('star', 'Premium Copies', c && c.premium) + fact('hoard', 'Hoarded', c && pct(hoardPct)) +
             fact('bars', 'Avg Daily Sales', r[4] && (month / age).toFixed(2)) + fact('pulse', 'Trend', r[4] && trend, 'RAP now against 30 days ago'),
-          valuation: fact('gem', 'Value', value) + fact('line', 'RAP', rap) + fact('coin', 'Best Price', r[2] ? best || 'Not for sale' : null) + fact('bars', 'Best Price vs Value', gain ? (gain.by ? gain.pct + '% ' + (gain.by > 0 ? 'over' : 'under') : 'Same') : null) +
+          valuation: fact('gem', 'Value', robux(value)) + fact('line', 'RAP', robux(rap)) + fact('tag', 'Best Price', r[2] ? robux(best) || 'Not for sale' : null) + fact('bars', 'Best Price vs Value', gain ? (gain.by ? gain.pct + '% ' + (gain.by > 0 ? 'over' : 'under') : 'Same') : null) +
             fact('person', 'Value Set By', VALUES[id] == null ? 'RAP' : 'Value Team') + fact('copies', 'Sellers', prices && prices.length) + fact('pulse', 'Demand', demand) + fact('tag', 'Tags', tags.map(function (t) { return t.charAt(0).toUpperCase() + t.slice(1); }).join(', ') || 'None'),
           info: fact('hash', 'Item ID', String(id)) + fact('box', 'Limited Type', unique ? 'Limited U' : 'Limited') + fact('copies', 'Sold by Roskid', rd.sales) + fact('hoard', 'Left in Stock', rd.numberRemaining) +
-            fact('bars', 'Resales', r[4] && sales.length) + fact('coin', 'Last Sale Price', last && last.price) + fact('clock', 'Last Sale', r[4] && (last ? ago(last.t, now) : 'None')) + fact('clock', 'First Copy', made.length ? when(made[0]) : null)
+            fact('bars', 'Resales', r[4] && sales.length) + fact('tag', 'Last Sale Price', last && robux(last.price)) + fact('clock', 'Last Sale', r[4] && (last ? ago(last.t, now) : 'None')) + fact('clock', 'First Copy', made.length ? when(made[0]) : null)
         };
         var facts = main.querySelector('.it-facts');
         tabs('Item details', { overview: 'Overview', valuation: 'Valuation', info: 'More Info' }, facts, function (k) { facts.innerHTML = FACTS[k]; });
@@ -940,7 +944,7 @@
             var marks = m.ticks(lo, hi, n || panes.length === 1 && H < 200 ? 2 : 4).filter(function (v) { return v >= 0; }), a = marks[0], b = marks[marks.length - 1];
             var said = marks.map(short.format), label = said.some(function (v, i) { return said.indexOf(v) !== i; }) ? fmt : short.format; // full numbers when the short ones repeat
             var y = function (v) { return bottom - (v - a) / (b - a || 1) * (bottom - top); };
-            out += '<text x="0" y="' + (top - 10) + '">' + pane + '</text>' + marks.map(function (v) { return line + 'y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (L - 8) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + label(v) + '</text>'; }).join('');
+            out += (pane === 'R$' ? '<path transform="translate(0 ' + (top - 22) + ') scale(.0165)" fill="#9aa3b2" fill-rule="evenodd" d="' + ROBUX + '"/>' : '<text x="0" y="' + (top - 10) + '">' + pane + '</text>') + marks.map(function (v) { return line + 'y1="' + f(y(v)) + '" y2="' + f(y(v)) + '"/><text x="' + (L - 8) + '" y="' + f(y(v) + 4) + '" text-anchor="end">' + label(v) + '</text>'; }).join('');
             out += '<g clip-path="url(#it-clip)">' + mine.map(function (q) {
               var s = q.s;
               if (s.bar) { var bw = Math.max(3, Math.min(20, DAY / (to - from) * (w - L - R) * 0.7)); return q.pts.map(function (p) { return '<rect x="' + f(x(p[0]) - bw / 2) + '" y="' + f(y(p[1])) + '" width="' + f(bw) + '" height="' + f(bottom - y(p[1])) + '" fill="' + s.color + '"/>'; }).join(''); }
@@ -958,7 +962,7 @@
             out += '<line x1="' + f(x(t)) + '" x2="' + f(x(t)) + '" y1="16" y2="' + (H - 28) + '" stroke="#9aa3b2"/>';
             tip.innerHTML = '<div>' + new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) + '</div>' + on.map(function (s) {
               var p = s.points.filter(function (q) { return s.daily ? iso(q[0]) === iso(t) : q[0] <= t; }).pop();
-              return '<div><span style="color:' + s.color + '">' + s.label + '</span> <b>' + (p ? fmt(p[1]) : s.daily ? 'no sales' : 'not recorded') + '</b></div>';
+              return '<div><span style="color:' + s.color + '">' + s.label + '</span> <b>' + (p ? (s.pane === 'R$' ? rbx : fmt)(p[1]) : s.daily ? 'no sales' : 'not recorded') + '</b></div>';
             }).join('');
           }
           svg.innerHTML = out;
@@ -1113,8 +1117,8 @@
           return '<a class="dl-c' + (d.deal >= 20 ? ' hot' : '') + tagClass(d.id) + '" href="/item?id=' + d.id + '">' +
             '<div class="dl-h" title="' + esc(d.name) + '">' + esc(d.name || d.id) + '</div>' +
             '<div class="dl-b"><img alt="" loading="lazy" src="' + thumb(d.id) + '"' + IMG + '>' +
-            '<div class="dl-s">' + (tagHtml(d.id) && '<div>' + tagHtml(d.id) + '</div>') + '<div class="dl-row"><span>Price</span><b>' + fmt(d.price) + '</b></div>' +
-            '<div class="dl-row"><span>RAP</span><b>' + fmt(d.rap) + '</b></div>' +
+            '<div class="dl-s">' + (tagHtml(d.id) && '<div>' + tagHtml(d.id) + '</div>') + '<div class="dl-row"><span>Price</span><b>' + rbx(d.price) + '</b></div>' +
+            '<div class="dl-row"><span>RAP</span><b>' + rbx(d.rap) + '</b></div>' +
             '<div class="dl-row"><span>Deal</span><b class="pct">' + d.deal + '%</b></div></div></div></a>';
         }
         var SUB = 'Roskid limiteds listed below their RAP \u2014 10% to 90% off.';
